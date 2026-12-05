@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -37,8 +38,9 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: IconName; classNam
   );
 }
 
-export function Logo({ size = 'h-11 w-11' }: { size?: string }) {
-  return <div className={`grid ${size} shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#8fbcff,#a78bfa)] text-[12px] font-extrabold tracking-tight text-[#0b0b0c]`}>VGP</div>;
+/** Official VGP Wonder World logo (public/vgp-logo.png, 300x200, transparent). */
+export function Logo({ className = 'w-14' }: { className?: string }) {
+  return <Image src="/vgp-logo.png" alt="VGP Wonder World" width={300} height={200} priority className={`h-auto shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] ${className}`} />;
 }
 
 export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: string; role: string } }) {
@@ -51,7 +53,7 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: st
       {/* mobile top bar + drawer */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-background/90 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2.5">
-          <Logo size="h-9 w-9" />
+          <Logo className="w-12" />
           <div className="leading-tight">
             <div className="font-semibold">VGP Wonder World</div>
             <div className="text-[11px] text-muted">Executive Dashboard</div>
@@ -96,8 +98,8 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: st
 
       {/* desktop icon rail */}
       <aside className="surface sticky top-4 hidden h-[calc(100vh-2rem)] w-[76px] shrink-0 flex-col items-center rounded-[30px] border border-line py-4 lg:flex">
-        <Link href="/" title="VGP Wonder World · Executive Dashboard">
-          <Logo />
+        <Link href="/" title="VGP Wonder World · Executive Dashboard" className="px-1.5">
+          <Logo className="w-[56px]" />
         </Link>
         <nav className="no-scrollbar mt-6 flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
           {groups.map((g, gi) => (

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { LoginForm } from './login-form';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -17,8 +18,8 @@ export default function LoginPage() {
       <div className="grid w-full max-w-5xl overflow-hidden rounded-[34px] border border-line bg-card shadow-2xl shadow-black/40 lg:grid-cols-[1.15fr_1fr]">
         {/* brand panel */}
         <section className="surface relative hidden flex-col border-r border-line p-10 lg:flex">
-          <div className="flex items-center gap-3">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#8fbcff,#a78bfa)] text-[13px] font-extrabold text-[#0b0b0c]">VGP</div>
+          <div className="flex items-center gap-4">
+            <Image src="/vgp-logo.png" alt="VGP Wonder World" width={300} height={200} priority className="h-auto w-24 drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]" />
             <div className="leading-tight">
               <div className="font-semibold">VGP Wonder World</div>
               <div className="text-xs text-muted">Executive Dashboard</div>
@@ -53,7 +54,7 @@ export default function LoginPage() {
         {/* form */}
         <section className="flex flex-col justify-center p-8 sm:p-12">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[linear-gradient(135deg,#8fbcff,#a78bfa)] text-[12px] font-extrabold text-[#0b0b0c]">VGP</div>
+            <Image src="/vgp-logo.png" alt="VGP Wonder World" width={300} height={200} priority className="h-auto w-20 drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]" />
             <div className="leading-tight">
               <div className="font-semibold">VGP Wonder World</div>
               <div className="text-xs text-muted">Executive Dashboard</div>
