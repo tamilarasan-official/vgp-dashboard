@@ -11,8 +11,8 @@ export default async function RolesPage() {
 
   return (
     <main className="space-y-4 p-4 lg:p-0">
-      <div className="rounded-2xl border border-line bg-card px-5 py-4">
-        <h1 className="text-xl font-semibold">Roles &amp; Access</h1>
+      <div className="px-1">
+        <h1 className="sr-only">Roles &amp; Access</h1>
         <p className="text-sm text-muted">
           Create roles and tick the pages each role can open. Changes apply immediately to everyone with that role. The <b>Owner</b> always has full access.
         </p>

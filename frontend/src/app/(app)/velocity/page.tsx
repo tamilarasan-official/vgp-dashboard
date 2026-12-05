@@ -43,7 +43,7 @@ function addDays(d: string, n: number) {
 
 function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="surface rounded-[26px] border border-line p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -61,8 +61,8 @@ function Bars({ rows, label, value, format }: { rows: Record<string, unknown>[];
             <span className="truncate">{String(r[label])}</span>
             <span className="tabular-nums text-muted">{format(Number(r[value]))}</span>
           </div>
-          <div className="mt-1 h-2 rounded bg-subtle">
-            <div className="h-2 rounded bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
+          <div className="hatch mt-1 h-2 rounded-full">
+            <div className="h-2 rounded-full bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -81,7 +81,7 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
     <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Velocity</h1>
+          <h1 className="sr-only">Velocity</h1>
           <p className="text-sm text-muted">
             Source: FunSquare · {from} to {to} · last synced {fmtDateTime(data?.lastSyncedAt ?? null)}
           </p>
@@ -90,7 +90,7 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
           {PRESETS.map((p) => {
             const t = istToday();
             return (
-              <Link key={p.label} href={`/velocity?from=${addDays(t, -p.days)}&to=${t}`} className="rounded border border-line bg-card px-3 py-1 hover:bg-subtle">
+              <Link key={p.label} href={`/velocity?from=${addDays(t, -p.days)}&to=${t}`} className="rounded-full border border-line bg-card px-3.5 py-1.5 text-muted hover:text-foreground">
                 {p.label}
               </Link>
             );
@@ -99,7 +99,7 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
       </div>
 
       {!data ? (
-        <p className="mt-6 rounded border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
+        <p className="mt-6 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
       ) : (
         <>
           <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -114,21 +114,21 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
           </section>
 
           <section className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Revenue by game</h2>
               <Bars rows={data.byGame} label="game" value="amount" format={fmtINR} />
             </div>
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Recharges by payment mode</h2>
               <Bars rows={data.byPaymentMode} label="mode" value="amount" format={fmtINR} />
             </div>
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Game plays by hour (IST)</h2>
               <Bars rows={data.byHour.map((h) => ({ ...h, label: `${String(h.hour).padStart(2, '0')}:00` }))} label="label" value="plays" format={fmtInt} />
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+          <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -156,7 +156,7 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
             </table>
           </section>
 
-          <section className="mt-6 rounded-2xl border border-line bg-card p-4">
+          <section className="mt-6 surface rounded-[26px] border border-line p-4">
             <h2 className="mb-3 font-medium">Recharges by cashier</h2>
             <Bars rows={data.byCashier} label="cashier" value="amount" format={fmtINR} />
           </section>

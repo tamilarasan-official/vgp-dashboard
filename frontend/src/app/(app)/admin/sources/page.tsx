@@ -33,8 +33,8 @@ export default async function SourcesPage() {
 
   return (
     <main className="space-y-4 p-4 lg:p-0">
-      <div className="rounded-2xl border border-line bg-card px-5 py-4">
-        <h1 className="text-xl font-semibold">Data Sources</h1>
+      <div className="px-1">
+        <h1 className="sr-only">Data Sources</h1>
         <p className="text-sm text-muted">Connection status of each system, and settings that decide how data is grouped by property.</p>
       </div>
 

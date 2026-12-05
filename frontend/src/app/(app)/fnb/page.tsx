@@ -45,9 +45,9 @@ export default async function FnbPage({ searchParams }: { searchParams: Promise<
 
   return (
     <main className="space-y-4 p-4 lg:p-0">
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-line bg-card px-5 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
-          <h1 className="text-xl font-semibold">Food &amp; Beverage</h1>
+          <h1 className="sr-only">Food &amp; Beverage</h1>
           <p className="text-sm text-muted">Petpooja POS · {d?.outlets.length ?? 0} outlets · updated {fmtDateTime(d?.lastSyncedAt ?? null)} (every 30 min)</p>
         </div>
         <RangeTabs ranges={RANGES} current={r.key} base="/fnb" extra={filters} />
@@ -57,12 +57,12 @@ export default async function FnbPage({ searchParams }: { searchParams: Promise<
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="py-1.5 text-muted">Property:</span>
         {['', 'WW', 'IR', 'VEL', 'FLY', 'OUT', 'UNASSIGNED'].map((c) => (
-          <Link key={c || 'all'} href={link({ property: c || undefined, outlet: undefined })} className={`rounded-lg border px-3 py-1.5 ${(sp.property ?? '') === c ? 'border-accent bg-accent text-white' : 'border-line bg-card hover:bg-subtle'}`}>
+          <Link key={c || 'all'} href={link({ property: c || undefined, outlet: undefined })} className={`rounded-full border px-3.5 py-1.5 ${(sp.property ?? '') === c ? 'border-foreground bg-foreground text-background' : 'border-line bg-card hover:bg-subtle'}`}>
             {c ? PROPERTY_NAMES[c] : 'All'}
           </Link>
         ))}
         {sp.outlet && (
-          <Link href={link({ outlet: undefined })} className="rounded-lg border border-accent px-3 py-1.5 text-accent">
+          <Link href={link({ outlet: undefined })} className="rounded-full border border-accent px-3.5 py-1.5 text-accent">
             Outlet: {d?.outlets.find((o) => o.restId === sp.outlet)?.name} ✕
           </Link>
         )}

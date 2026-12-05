@@ -5,41 +5,53 @@
 
 /* Colour tokens - one set for light mode, one for dark mode. Components use these, never fixed colours. */
 :root {
-  --background: #eef0f7;
-  --foreground: #111827;
+  --background: #e8e9ee;
+  --foreground: #111114;
   --card: #ffffff;
-  --line: #e5e7f0;
-  --muted: #6b7280;
-  --subtle: #f3f4f9;
-  --accent: #5b5bf0;
-  --accent-strong: #4646d8;
+  --line: #e2e3e8;
+  --muted: #6b6b75;
+  --subtle: #f1f2f5;
+  --accent: #2f6fe0;
+  --accent-strong: #1f58c2;
+  --frame: #f6f6f8;
+  --hatch-a: #e9eaee;
+  --hatch-b: #f5f5f7;
+  --card-grad: linear-gradient(180deg, #ffffff, #fbfbfc);
   color-scheme: light;
 }
 
 /* No script yet (or it failed): follow the device setting. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    --background: #0f0d17;
-    --foreground: #ecebf3;
-    --card: #1a1726;
-    --line: #2e2a40;
-    --muted: #a7a2bc;
-    --subtle: #25213a;
-    --accent: #8b8cf8;
-    --accent-strong: #a5a6fa;
+    --background: #0b0b0c;
+    --foreground: #f2f2f3;
+    --card: #141416;
+    --line: #26262b;
+    --muted: #8d8d96;
+    --subtle: #1c1c1f;
+    --accent: #4f8ef7;
+    --accent-strong: #6ea8fe;
+    --frame: #0b0b0c;
+    --hatch-a: #1e1e22;
+    --hatch-b: #141417;
+    --card-grad: linear-gradient(180deg, #161618, #0f0f11);
     color-scheme: dark;
   }
 }
 
 :root[data-theme=dark] {
-  --background: #0f0d17;
-  --foreground: #ecebf3;
-  --card: #1a1726;
-  --line: #2e2a40;
-  --muted: #a7a2bc;
-  --subtle: #25213a;
-  --accent: #8b8cf8;
-  --accent-strong: #a5a6fa;
+  --background: #0b0b0c;
+  --foreground: #f2f2f3;
+  --card: #141416;
+  --line: #26262b;
+  --muted: #8d8d96;
+  --subtle: #1c1c1f;
+  --accent: #4f8ef7;
+  --accent-strong: #6ea8fe;
+  --frame: #0b0b0c;
+  --hatch-a: #1e1e22;
+  --hatch-b: #141417;
+  --card-grad: linear-gradient(180deg, #161618, #0f0f11);
   color-scheme: dark;
 }
 
@@ -61,3 +73,13 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Design helpers (dark "device" style). */
+.hatch {
+  background: repeating-linear-gradient(135deg, var(--hatch-a) 0 3px, var(--hatch-b) 3px 7px);
+}
+.surface {
+  background: var(--card-grad);
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }

@@ -10,7 +10,7 @@ type Props = {
   hint: string;
 };
 
-const field = 'mt-1 w-full rounded-md border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
+const field = 'mt-1 w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
 
 export function UploadForm({ source, reportTypes, companies, hint }: Props) {
   const [state, action, pending] = useActionState<UploadState, FormData>(async (prev, form) => {
@@ -21,7 +21,7 @@ export function UploadForm({ source, reportTypes, companies, hint }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
 
   return (
-    <form ref={formRef} action={action} className="rounded-xl border border-line bg-card p-5">
+    <form ref={formRef} action={action} className="surface rounded-[26px] border border-line p-5">
       <h2 className="font-semibold">Upload a report</h2>
       <p className="mb-4 text-xs text-muted">{hint}</p>
       <input type="hidden" name="source" value={source} />
@@ -62,7 +62,7 @@ export function UploadForm({ source, reportTypes, companies, hint }: Props) {
           <span className="text-muted">Note (optional)</span>
           <input type="text" name="note" maxLength={300} className={field} />
         </label>
-        <button type="submit" disabled={pending} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong disabled:opacity-60">
+        <button type="submit" disabled={pending} className="rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-60">
           {pending ? 'Uploading…' : 'Upload'}
         </button>
       </div>

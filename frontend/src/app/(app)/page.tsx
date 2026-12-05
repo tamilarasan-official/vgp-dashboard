@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { apiGet, can, fmtDateTime, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
-import { addDays, istToday, RANGES, resolveRange } from '@/lib/dates';
-import { Area, Awaiting, Card, Delta, Donut, Funnel, HBars, Kpi, Meter, MiniBars, RangeTabs } from '@/components/ui';
+import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
+import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
+import { ArrowUpRight, Awaiting, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
 
 type Fs = { lastSyncedAt: string | null; kpis: { grandTotal: number; gamePlays: number; cardsIssued: number }; daily: { date: string; grandTotal: number }[] };
 type Zoho = {
@@ -22,8 +22,8 @@ type Mix = { label: string; sales: number; bills: number };
 type Fnb = {
   lastSyncedAt: string | null;
   kpis: { sales: number; bills: number; avgBill: number; cancelled: number };
-  previous: { sales: number; bills: number };
-  daily: { date: string; sales: number }[];
+  previous: { sales: number; bills: number; avgBill: number };
+  daily: { date: string; sales: number; bills: number }[];
   byOutlet: { restId: string; name: string; propertyCode: string | null; sales: number; bills: number }[];
   byProperty: { code: string; sales: number; bills: number }[];
   byPayment: Mix[];
@@ -39,14 +39,12 @@ const PROPS = [
   { code: 'FLY', name: 'Fly Dining' },
   { code: 'OUT', name: 'Roadside outlets' },
 ];
+const PROP_NAME: Record<string, string> = { WW: 'Wonder World', IR: 'Ice Rink', VEL: 'Velocity', FLY: 'Fly Dining', OUT: 'Roadside', UNASSIGNED: 'Not mapped' };
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
-const STATUS: Record<string, [string, string]> = {
-  live: ['Live', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'],
-  access_confirmed: ['Upload', 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'],
-  pending: ['Awaiting', 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'],
-};
+const STATUS: Record<string, [string, string]> = { live: ['Live', '#3ecf8e'], access_confirmed: ['Upload', '#a78bfa'], pending: ['Awaiting', '#f97316'] };
+const SOURCE_SYNC: Record<string, string> = { funsquare: 'Velocity · every 15 min', petpooja: 'F&B outlets · every 30 min', zoho: 'Leads & calls · every 15 min', greythr: 'Attendance · hourly', tally: 'Accounts · Excel upload', thoughtmetrics: 'Feedback · upload', semnox: 'Tickets & rides', petpooja_retail: 'Retail outlets', gbp: 'Google reviews' };
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; cal?: string }> }) {
   const me = await getMe();
   if (!can(me, 'overview')) {
     // Users without the overview go to the first page they can open.
@@ -54,99 +52,277 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     redirect(first ? first[1] : '/no-access');
   }
 
-  const r = resolveRange((await searchParams).range);
+  const sp = await searchParams;
+  const r = resolveRange(sp.range, sp.from, sp.to);
+  const today = istToday();
   const days = Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
   const prevTo = addDays(r.from, -1);
   const prevFrom = addDays(prevTo, -(days - 1));
-  const yesterday = addDays(istToday(), -1);
+  const yesterday = addDays(today, -1);
   const hrTo = r.to > yesterday ? yesterday : r.to;
   const hrFrom = r.from > hrTo ? hrTo : r.from;
+  // The bar chart shows at least 14 days, ending on the last day of the range.
+  const chartFrom = days < 14 ? addDays(r.to, -13) : r.from;
+  const calMonth = /^\d{4}-\d{2}$/.test(sp.cal ?? '') && `${sp.cal}-01` <= today ? sp.cal! : r.to.slice(0, 7);
 
-  const [fs, fsPrev, z, zPrev, hr, fnb, tally, feedback, health] = await Promise.all([
+  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health] = await Promise.all([
     apiGet<Fs>(`/funsquare/summary?from=${r.from}&to=${r.to}`),
     apiGet<Fs>(`/funsquare/summary?from=${prevFrom}&to=${prevTo}`),
     apiGet<Zoho>(`/zoho/summary?from=${r.from}&to=${r.to}`),
     apiGet<Zoho>(`/zoho/summary?from=${prevFrom}&to=${prevTo}`),
     apiGet<Hr>(`/greythr/summary?from=${hrFrom}&to=${hrTo}`),
     apiGet<Fnb>(`/petpooja/summary?from=${r.from}&to=${r.to}`),
+    chartFrom === r.from ? null : apiGet<Fs>(`/funsquare/summary?from=${chartFrom}&to=${r.to}`),
+    chartFrom === r.from ? null : apiGet<Fnb>(`/petpooja/summary?from=${chartFrom}&to=${r.to}`),
     apiGet<UploadRow[]>('/uploads/tally'),
     apiGet<UploadRow[]>('/uploads/thoughtmetrics'),
     apiGet<Health>('/health'),
   ]);
 
   const vel = fs?.kpis.grandTotal ?? 0;
+  const velPrev = fsPrev?.kpis.grandTotal ?? 0;
   const fnbSales = fnb?.kpis.sales ?? 0;
   const total = vel + fnbSales;
-  const totalPrev = (fsPrev?.kpis.grandTotal ?? 0) + (fnb?.previous.sales ?? 0);
+  const totalPrev = velPrev + (fnb?.previous.sales ?? 0);
 
-  // combined daily revenue for the sparkline
-  const dayMap = new Map<string, number>();
-  for (const d of fs?.daily ?? []) dayMap.set(d.date, (dayMap.get(d.date) ?? 0) + d.grandTotal);
-  for (const d of fnb?.daily ?? []) dayMap.set(d.date, (dayMap.get(d.date) ?? 0) + d.sales);
-  const revDaily = [...dayMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
+  // daily revenue for the chart (Velocity + F&B, F&B shown as the lower part of each bar)
+  const cFs = fsChart ?? fs;
+  const cFnb = fnbChart ?? fnb;
+  const chart: { date: string; vel: number; fnb: number }[] = [];
+  for (let d = chartFrom; d <= r.to; d = addDays(d, 1)) {
+    chart.push({ date: d, vel: cFs?.daily.find((x) => x.date === d)?.grandTotal ?? 0, fnb: cFnb?.daily.find((x) => x.date === d)?.sales ?? 0 });
+  }
+  const lastDay = chart[chart.length - 1];
+  const prevDay = chart[chart.length - 2];
+  const lastTotal = lastDay ? lastDay.vel + lastDay.fnb : 0;
+  const prevDayTotal = prevDay ? prevDay.vel + prevDay.fnb : 0;
 
   const conv = z && z.kpis.leads ? z.kpis.ticketPurchased / z.kpis.leads : 0;
-  const convPrev = zPrev && zPrev.kpis.leads ? zPrev.kpis.ticketPurchased / zPrev.kpis.leads : 0;
-  const attDaily = (hr?.daily ?? []).map((d) => (d.present + d.absent + d.leave ? d.present / (d.present + d.absent + d.leave) : 0));
-
+  const leadsChange = pctChange(z?.kpis.leads ?? 0, zPrev?.kpis.leads ?? 0);
   const fnbByProp = new Map((fnb?.byProperty ?? []).map((p) => [p.code, p.sales]));
   const unassignedFnb = fnbByProp.get('UNASSIGNED') ?? 0;
-  const hour = Number(new Date(Date.now() + 330 * 60_000).toISOString().slice(11, 13));
+  const sources = health?.sources ?? [];
+  const live = sources.filter((s) => s.status === 'live').length;
+  const lastSync: Record<string, string | null | undefined> = { funsquare: fs?.lastSyncedAt, petpooja: fnb?.lastSyncedAt, zoho: z?.lastSyncedAt, greythr: hr?.lastSyncedAt };
+  const sourceRows = [...sources].sort((a, b) => ['live', 'access_confirmed', 'pending'].indexOf(a.status) - ['live', 'access_confirmed', 'pending'].indexOf(b.status));
+
+  // plain-language summary built from the numbers
+  const velShare = total ? vel / total : 0;
+  const leader = velShare >= 0.5 ? `Velocity Arcade (${Math.round(velShare * 100)}%)` : `Food & Beverage (${Math.round((1 - velShare) * 100)}%)`;
+  const avgChange = pctChange(fnb?.kpis.avgBill ?? 0, fnb?.previous.avgBill ?? 0);
+  const billChange = pctChange(fnb?.kpis.bills ?? 0, fnb?.previous.bills ?? 0);
+  const totalChange = pctChange(total, totalPrev);
+  const missedRate = z?.kpis.missedRate ?? 0;
+  const topOutlet = fnb?.byOutlet[0];
+
+  const fnbMix = ['WW', 'VEL', 'IR', 'FLY', 'OUT', 'UNASSIGNED'].map((c) => ({ label: `F&B · ${PROP_NAME[c]}`, value: fnbByProp.get(c) ?? 0 })).filter((x) => x.value > 0);
+  const rangeText = `${fmtDay(r.from)}${r.from !== r.to ? ` – ${fmtDay(r.to)}` : ''} ${r.to.slice(0, 4)}`;
+  const dayHref = (d: string) => `/?range=custom&from=${d}&to=${d}`;
+  const monthShift = (n: number) => {
+    const [y, m] = calMonth.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+    return dt.toISOString().slice(0, 7);
+  };
+  const keep = new URLSearchParams(Object.entries({ range: r.key, from: r.key === 'custom' ? r.from : undefined, to: r.key === 'custom' ? r.to : undefined }).filter(([, v]) => v) as [string, string][]);
+  const calHref = (m: string) => `/?${keep}&cal=${m}`;
+  const canNext = `${monthShift(1)}-01` <= today;
 
   return (
-    <main className="space-y-4 p-4 lg:p-0 lg:pr-0">
-      {/* header */}
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-line bg-card px-5 py-4">
-        <div>
-          <h1 className="text-xl font-semibold">
-            Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {me!.name.split(' ')[0]}
-          </h1>
-          <p className="text-sm text-muted">
-            {r.label}: {new Date(`${r.from}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
-            {r.from !== r.to && ` – ${new Date(`${r.to}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`} · compared with the previous {days} day{days > 1 ? 's' : ''} · IST
+    <main className="space-y-4 p-4 pt-0 lg:p-0">
+      {/* ROW 1: revenue chart + calendar */}
+      <div className="grid gap-4 xl:grid-cols-[1fr_350px]">
+        <Card
+          title="Revenue"
+          sources={['funsquare', 'petpooja']}
+          right={<RangeTabs ranges={RANGES} current={r.key} base="/" />}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[40px] font-light leading-none tracking-tight tabular-nums">{fmtINR(total)}</span>
+            <Pill value={totalChange} />
+            <span className="text-[13px] text-muted">
+              vs {fmtINRShort(totalPrev)} in the previous {days} day{days > 1 ? 's' : ''}
+              {r.to === today ? ' · today still running' : ''}
+            </span>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted">
+            <span>{r.label} · {rangeText}</span>
+            <span className="flex items-center gap-1.5">
+              <i className="hatch h-2.5 w-2.5 rounded-sm border border-line" /> Velocity Arcade {fmtINRShort(vel)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-orange-500/70 bg-orange-500/30" /> Food &amp; Beverage {fmtINRShort(fnbSales)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-line" /> Tickets (Semnox) – awaiting
+            </span>
+          </div>
+          <div className="mt-4">
+            <BarChart
+              height={210}
+              format={fmtINRShort}
+              data={chart.map((d) => ({ label: d.date === today ? 'Today' : fmtDay(d.date).replace(/ \w+$/, (m) => (d.date.endsWith('-01') || d === chart[0] ? m : '')), value: d.vel + d.fnb, part: d.fnb, title: `${fmtDay(d.date)} · Velocity ${fmtINRShort(d.vel)} · F&B ${fmtINRShort(d.fnb)}` }))}
+            />
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between">
+            <RoundLink href={calHref(monthShift(-1))} title="Previous month">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </RoundLink>
+            <h2 className="text-base">{new Date(`${calMonth}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h2>
+            {canNext ? (
+              <RoundLink href={calHref(monthShift(1))} title="Next month">
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </RoundLink>
+            ) : (
+              <span className="h-10 w-10" />
+            )}
+          </div>
+          <div className="mt-5">
+            <Calendar month={calMonth} from={r.from} to={r.to} today={today} hrefFor={dayHref} />
+          </div>
+          <div className="mt-5 flex items-center gap-3.5 rounded-[20px] border border-line bg-background px-4 py-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line text-muted">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M5 20V10M10 20V4M15 20v-7M20 20V8" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <div className="text-[28px] font-light leading-none tabular-nums">{fmtINRShort(lastTotal)}</div>
+              <div className="mt-1 text-[11.5px] text-muted">
+                {lastDay ? new Date(`${lastDay.date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''}
+                {lastDay?.date === today ? ' · so far today' : ' · revenue'}
+              </div>
+            </div>
+            <span className="ml-auto self-start">
+              <Pill value={pctChange(lastTotal, prevDayTotal)} />
+            </span>
+          </div>
+          <p className="mt-2 text-center text-[11px] text-muted">Pick a day to see it · vs the day before</p>
+        </Card>
+      </div>
+
+      {/* ROW 2: summary, revenue mix, data sources */}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <Card
+          title={
+            <span className="flex items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="#8fbcff" aria-hidden>
+                <path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l1 2.5 2.5 1-2.5 1L19 22l-1-2.5-2.5-1 2.5-1z" />
+              </svg>
+              At a glance
+            </span>
+          }
+          right={
+            <RoundLink href="/crm" title="Leads & Calls">
+              <ArrowUpRight />
+            </RoundLink>
+          }
+        >
+          <h3 className="text-sm font-medium">Summary · {r.label.toLowerCase()}</h3>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            Revenue is <b className="font-medium text-foreground">{fmtINRShort(total)}</b>
+            {totalChange != null && <> ({totalChange >= 0 ? 'up' : 'down'} {Math.abs(totalChange * 100).toFixed(0)}%)</>}, led by <b className="font-medium text-foreground">{leader}</b>.{' '}
+            {avgChange != null && billChange != null && (
+              <>
+                F&amp;B average bill is {avgChange >= 0 ? 'up' : 'down'} <b className="font-medium text-foreground">{Math.abs(avgChange * 100).toFixed(1)}%</b> and bills are {billChange >= 0 ? 'up' : 'down'} {Math.abs(billChange * 100).toFixed(0)}%
+                {topOutlet ? <>; top outlet is {topOutlet.name}</> : null}.{' '}
+              </>
+            )}
+            {missedRate >= 0.3 ? (
+              <>
+                <b className="font-medium text-foreground">{pct(missedRate)} of inbound calls were missed</b> – the biggest leak in the lead funnel.{' '}
+              </>
+            ) : (
+              <>Missed calls are at {pct(missedRate)}. </>
+            )}
+            Staff attendance is <b className="font-medium text-foreground">{pct(hr?.kpis.attendanceRate ?? 0)}</b>.
           </p>
-        </div>
-        <RangeTabs ranges={RANGES} current={r.key} base="/" />
-      </div>
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <Tile label="Missed calls" value={fmtInt(z?.kpis.missed ?? 0)} chip={pct(missedRate)} chipCls={missedRate >= 0.3 ? 'bg-rose-500 text-[#2a0410]' : 'bg-amber-400 text-[#2a1a00]'} />
+            <Tile label="New leads" value={fmtInt(z?.kpis.leads ?? 0)} chip={leadsChange == null ? undefined : `${leadsChange >= 0 ? '▲' : '▼'} ${Math.abs(leadsChange * 100).toFixed(0)}%`} chipCls={leadsChange != null && leadsChange < 0 ? 'bg-rose-500 text-[#2a0410]' : 'bg-emerald-500 text-[#03230f]'} />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            {[
+              ['/fnb', 'F&B detail'],
+              ['/velocity', 'Velocity detail'],
+              ['/hr', 'Attendance'],
+            ].map(([h, l]) => (
+              <Link key={h} href={h} className="rounded-full border border-line px-3 py-1.5 text-muted hover:text-foreground">
+                {l} →
+              </Link>
+            ))}
+          </div>
+        </Card>
 
-      {/* KPI row */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-        <div className="sm:col-span-2">
-          <Kpi title="Total Revenue" live value={fmtINRShort(total)} sub={<Delta value={pctChange(total, totalPrev)} />} sources={['funsquare', 'petpooja']}>
-            <Area id="rev" values={revDaily} />
-          </Kpi>
-        </div>
-        <Kpi title="Velocity Arcade" href="/velocity" value={fmtINRShort(vel)} sub={<Delta value={pctChange(vel, fsPrev?.kpis.grandTotal ?? 0)} />} sources={['funsquare']}>
-          <MiniBars values={(fs?.daily ?? []).map((d) => d.grandTotal)} color="#8b7cf6" />
-        </Kpi>
-        <Kpi title="Food & Beverage" href="/fnb" value={fmtINRShort(fnbSales)} sub={<Delta value={pctChange(fnbSales, fnb?.previous.sales ?? 0)} />} sources={['petpooja']}>
-          <Area id="fnb" values={(fnb?.daily ?? []).map((d) => d.sales)} color="#3dd6b0" />
-        </Kpi>
-        <Kpi title="Leads" href="/crm" value={fmtInt(z?.kpis.leads ?? 0)} sub={<span className="text-xs text-muted">{pct(conv)} bought tickets <Delta value={conv - convPrev} points suffix="" /></span>} sources={['zoho']}>
-          <MiniBars values={(z?.daily ?? []).map((d) => d.leads)} color="#4fa3f7" />
-        </Kpi>
-        <Kpi title="Staff Attendance" href="/hr" value={pct(hr?.kpis.attendanceRate ?? 0)} sub={<span className="text-xs text-muted">{fmtInt(hr?.kpis.activeEmployees ?? 0)} staff · {fmtInt(hr?.kpis.lateIns ?? 0)} late ins</span>} sources={['greythr']}>
-          <MiniBars values={attDaily} color="#6ee7c8" />
-        </Kpi>
-      </div>
-
-      {/* Revenue mix / funnel / sources */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <Card className="xl:col-span-4" title="Revenue by Business" sources={['funsquare', 'petpooja']}>
+        <Card title="Revenue mix" right={<span className="rounded-full bg-foreground px-3 py-1.5 text-xs font-semibold text-background">{r.label}</span>}>
           <Donut
             center={fmtINRShort(total)}
-            centerSub="connected revenue"
+            centerSub="connected"
             format={fmtINRShort}
             items={[
               { label: 'Velocity Arcade', value: vel },
-              { label: 'Food & Beverage', value: fnbSales },
-              { label: 'Tickets & Rides', value: 0, pending: 'Semnox – awaiting access' },
-              { label: 'Retail', value: 0, pending: 'Petpooja Retail – awaiting access' },
+              ...fnbMix,
+              { label: 'Tickets & Rides · Retail', value: 0, pending: 'Semnox / Retail – awaiting access' },
             ]}
           />
+          <div className="mt-4 flex gap-2.5 rounded-2xl border border-line bg-subtle px-4 py-3 text-[12.5px] leading-relaxed text-muted">
+            <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5M12 16h.01" />
+            </svg>
+            Ticket sales (Semnox) and Retail are not connected yet – their share appears here once access is ready.
+          </div>
         </Card>
 
-        <Card className="xl:col-span-5" title="Lead → Ticket Funnel" sources={['zoho']} right={<Link href="/crm" className="text-xs text-accent hover:underline">Details →</Link>}>
+        <Card
+          title="Data sources"
+          right={
+            can(me, 'settings') ? (
+              <RoundLink href="/admin/sources" title="Data Sources">
+                <ArrowUpRight />
+              </RoundLink>
+            ) : null
+          }
+        >
+          <div className="flex items-center gap-3 rounded-full border border-line bg-background px-4 py-2.5 text-[12.5px] text-muted">
+            Connected
+            <Ticks filled={live} total={sources.length || 1} />
+            <b className="font-semibold text-foreground tabular-nums">
+              {live} / {sources.length}
+            </b>
+          </div>
+          <ul className="mt-2">
+            {sourceRows.slice(0, 6).map((s) => {
+              const [label, color] = STATUS[s.status] ?? STATUS.pending;
+              const t = lastSync[s.code];
+              return (
+                <li key={s.code} className="grid grid-cols-[1fr_auto_74px] items-center gap-3 border-b border-line py-2.5 last:border-0">
+                  <div className="min-w-0">
+                    <div className="truncate text-[13.5px] font-medium">{s.name.split(' (')[0]}</div>
+                    <div className="truncate text-[11.5px] text-muted">{SOURCE_SYNC[s.code] ?? ''}</div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-subtle px-2.5 py-1 text-xs">
+                    <i className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+                    {label}
+                  </span>
+                  <span className="text-right text-xs text-muted tabular-nums">{t ? fmtDateTime(t).split(', ').pop() : s.status === 'pending' ? 'soon' : '–'}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {sourceRows.length > 6 && <p className="mt-1 text-xs text-muted">+ {sourceRows.length - 6} more awaiting access</p>}
+        </Card>
+      </div>
+
+      {/* ROW 3: funnel, top outlets, properties */}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <Card title="Lead → ticket funnel" sources={['zoho']} right={<RoundLink href="/crm" title="Leads & Calls"><ArrowUpRight /></RoundLink>}>
           <Funnel
             steps={[
               { label: 'New leads', value: z?.kpis.leads ?? 0 },
@@ -155,32 +331,137 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               { label: 'Bought tickets', value: z?.kpis.ticketPurchased ?? 0 },
             ]}
           />
-          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
-            <div>
-              <div className="text-muted">Calls answered</div>
-              <b className="text-sm tabular-nums">{fmtInt(z?.kpis.inbound ?? 0)}</b>
-            </div>
-            <div>
-              <div className="text-muted">Calls missed</div>
-              <b className={`text-sm tabular-nums ${(z?.kpis.missedRate ?? 0) >= 0.3 ? 'text-rose-600 dark:text-rose-400' : ''}`}>
-                {fmtInt(z?.kpis.missed ?? 0)} · {pct(z?.kpis.missedRate ?? 0)}
-              </b>
-            </div>
-            <div>
-              <div className="text-muted">Outgoing calls</div>
-              <b className="text-sm tabular-nums">{fmtInt(z?.kpis.outbound ?? 0)}</b>
-            </div>
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            <Tile label="Answered" value={fmtInt(z?.kpis.inbound ?? 0)} />
+            <Tile label="Missed" value={fmtInt(z?.kpis.missed ?? 0)} valueCls={missedRate >= 0.3 ? 'text-rose-500' : ''} />
+            <Tile label="Outgoing" value={fmtInt(z?.kpis.outbound ?? 0)} />
+          </div>
+          <p className="mt-3 text-xs text-muted">{pct(conv)} of leads marked “ticket purchased” in Zoho.</p>
+        </Card>
+
+        <Card title="Top F&B outlets" sources={['petpooja']} right={<RoundLink href="/fnb" title="Food & Beverage"><ArrowUpRight /></RoundLink>}>
+          <HBars
+            rows={(fnb?.byOutlet ?? []).map((o) => ({ label: o.name, value: o.sales, sub: `${o.propertyCode ? PROP_NAME[o.propertyCode] : 'Not mapped'} · ${fmtInt(o.bills)} bills` }))}
+            format={fmtINRShort}
+            color="linear-gradient(90deg,#f97316,#fdba74)"
+            limit={6}
+            sub
+          />
+          <div className="mt-4 rounded-2xl border border-line bg-subtle px-4 py-3 text-[12.5px] text-muted">
+            Avg bill <b className="font-medium text-foreground">{fmtINR(fnb?.kpis.avgBill ?? 0)}</b>
+            {avgChange != null && <> ({avgChange >= 0 ? '▲' : '▼'} {Math.abs(avgChange * 100).toFixed(1)}%)</>}
+            {(fnb?.byPayment ?? []).slice(0, 3).map((p) => (
+              <span key={p.label}>
+                {' '}· {p.label} {fnbSales ? Math.round((p.sales / fnbSales) * 100) : 0}%
+              </span>
+            ))}
           </div>
         </Card>
 
-        <Card className="xl:col-span-3" title="Data Sources">
-          <ul className="space-y-1.5 text-sm">
-            {(health?.sources ?? []).map((s) => {
-              const [label, cls] = STATUS[s.status] ?? STATUS.pending;
+        <Card title="Properties" right={<span className="text-xs text-muted">{r.label}</span>}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-[10.5px] uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="pb-2 font-medium">Property</th>
+                  <th className="pb-2 text-right font-medium">Revenue</th>
+                  <th className="pb-2 text-right font-medium">Leads</th>
+                  <th className="pb-2 text-right font-medium">Missed</th>
+                  <th className="pb-2 pl-3 font-medium">Attendance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {PROPS.map((p) => {
+                  const rev = (p.code === 'VEL' ? vel : 0) + (fnbByProp.get(p.code) ?? 0);
+                  const zp = z?.byProperty.find((x) => x.code === p.code);
+                  const mr = zp && zp.inbound + zp.missed ? zp.missed / (zp.inbound + zp.missed) : null;
+                  const g = hr?.byGroup.find((x) => x.code === p.code);
+                  return (
+                    <tr key={p.code} className="border-t border-line">
+                      <td className="py-2.5 pr-2">{p.name}</td>
+                      <td className="text-right tabular-nums">{rev ? fmtINRShort(rev) : <span className="text-muted">{p.code === 'IR' || p.code === 'FLY' ? 'soon' : '–'}</span>}</td>
+                      <td className="text-right tabular-nums">{zp?.leads ? fmtInt(zp.leads) : <span className="text-muted">–</span>}</td>
+                      <td className="text-right tabular-nums">{mr == null ? <span className="text-muted">–</span> : <span className={mr >= 0.3 ? 'text-rose-500' : mr >= 0.2 ? 'text-amber-500' : 'text-emerald-500'}>{pct(mr)}</span>}</td>
+                      <td className="pl-3">
+                        {g?.employees ? (
+                          <div className="flex items-center gap-2">
+                            <div className="w-14">
+                              <Meter value={g.rate} color={g.rate >= 0.65 ? '#3ecf8e' : '#facc15'} />
+                            </div>
+                            <span className="tabular-nums">{pct(g.rate)}</span>
+                          </div>
+                        ) : (
+                          <span className="text-muted">–</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
+            Revenue = Velocity (FunSquare) + F&amp;B outlets mapped to the property.
+            {unassignedFnb > 0 && (
+              <>
+                {' '}
+                <b className="font-medium text-amber-500">{fmtINRShort(unassignedFnb)} F&amp;B is from outlets not mapped yet</b>
+                {can(me, 'settings') && (
+                  <>
+                    {' '}(<Link href="/admin/sources" className="text-accent underline">map outlets</Link>)
+                  </>
+                )}
+                .
+              </>
+            )}
+          </p>
+        </Card>
+      </div>
+
+      {/* ROW 4: details */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Card title="Lead sources" sources={['zoho']}>
+          <HBars rows={(z?.leadsBySource ?? []).map((s) => ({ label: s.source || 'Unknown', value: s.leads }))} format={fmtInt} limit={6} />
+        </Card>
+        <Card title="F&B payment mix" sources={['petpooja']}>
+          <HBars rows={(fnb?.byPayment ?? []).map((p) => ({ label: p.label, value: p.sales }))} format={fmtINRShort} color="linear-gradient(90deg,#3ecf8e,#6ea8fe)" limit={6} />
+        </Card>
+        <Card title="Attendance by area" sources={['greythr']}>
+          <ul className="space-y-3 text-[13px]">
+            {(hr?.byGroup ?? [])
+              .filter((g) => g.employees)
+              .map((g) => (
+                <li key={g.code}>
+                  <div className="flex justify-between">
+                    <span className="truncate">{g.name.split(' (')[0]}</span>
+                    <span className="tabular-nums text-muted">
+                      {pct(g.rate)} · {g.employees}
+                    </span>
+                  </div>
+                  <div className="mt-1.5">
+                    <Meter value={g.rate} color={g.rate >= 0.65 ? '#3ecf8e' : '#facc15'} />
+                  </div>
+                </li>
+              ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            {fmtInt(hr?.kpis.activeEmployees ?? 0)} staff · {fmtInt(hr?.kpis.lateIns ?? 0)} late ins · till {fmtDay(hrTo)}
+          </p>
+        </Card>
+        <Card title="Uploads" sources={['tally', 'tm']}>
+          <ul className="space-y-3 text-[13px]">
+            {[
+              ['Tally (accounts)', tally?.[0], '/tally'],
+              ['Thought Metrics (feedback)', feedback?.[0], '/feedback'],
+            ].map(([label, row, href]) => {
+              const u = row as UploadRow | undefined;
               return (
-                <li key={s.code} className="flex items-center justify-between gap-2 rounded-lg bg-subtle px-3 py-1.5">
-                  <span className="truncate">{s.name.split(' (')[0]}</span>
-                  <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${cls}`}>{label}</span>
+                <li key={label as string} className="rounded-2xl border border-line bg-subtle px-4 py-3">
+                  <div className="text-xs text-muted">{label as string}</div>
+                  <div className="mt-1">{u ? `${fmtDateTime(u.uploadedAt)} · ${u.uploadedBy.name}` : 'Awaiting first upload'}</div>
+                  <Link href={href as string} className="mt-1 inline-block text-xs text-accent">
+                    Open →
+                  </Link>
                 </li>
               );
             })}
@@ -188,125 +469,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Card>
       </div>
 
-      {/* detail row */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card title="Lead Sources" sources={['zoho']}>
-          <HBars rows={(z?.leadsBySource ?? []).map((s) => ({ label: s.source || 'Unknown', value: s.leads }))} format={fmtInt} limit={6} />
-        </Card>
-        <Card title="F&B Outlets" sources={['petpooja']} right={<Link href="/fnb" className="text-xs text-accent hover:underline">Details →</Link>}>
-          <HBars rows={(fnb?.byOutlet ?? []).map((o) => ({ label: o.name, value: o.sales }))} format={fmtINRShort} color="linear-gradient(90deg,#f97316,#fdba74)" limit={6} />
-        </Card>
-        <Card title="F&B Payment Mix" sources={['petpooja']}>
-          <HBars rows={(fnb?.byPayment ?? []).map((p) => ({ label: p.label, value: p.sales }))} format={fmtINRShort} color="linear-gradient(90deg,#3dd6b0,#4fa3f7)" limit={6} />
-        </Card>
-        <Card title="Attendance by Area" sources={['greythr']}>
-          <ul className="space-y-2.5 text-sm">
-            {(hr?.byGroup ?? []).filter((g) => g.employees).map((g) => (
-              <li key={g.code}>
-                <div className="flex justify-between">
-                  <span className="truncate">{g.name.split(' (')[0]}</span>
-                  <b className="tabular-nums">{pct(g.rate)}</b>
-                </div>
-                <div className="mt-1">
-                  <Meter value={g.rate} color={g.rate >= 0.9 ? '#22c55e' : '#f59e0b'} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
-
-      {/* property table */}
-      <Card title="Property Performance" right={<span className="text-xs text-muted">{r.label}</span>}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-[11px] uppercase tracking-wider text-muted">
-              <tr className="border-b border-line">
-                <th className="py-2 pr-3 font-semibold">Property</th>
-                <th className="px-3 font-semibold">Velocity</th>
-                <th className="px-3 font-semibold">F&B sales</th>
-                <th className="px-3 font-semibold">Revenue (connected)</th>
-                <th className="px-3 font-semibold">Leads</th>
-                <th className="px-3 font-semibold">Missed calls</th>
-                <th className="px-3 font-semibold">Attendance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PROPS.map((p) => {
-                const v = p.code === 'VEL' ? vel : 0;
-                const f = fnbByProp.get(p.code) ?? 0;
-                const zp = z?.byProperty.find((x) => x.code === p.code);
-                const missRate = zp && zp.inbound + zp.missed ? zp.missed / (zp.inbound + zp.missed) : 0;
-                const g = hr?.byGroup.find((x) => x.code === p.code);
-                return (
-                  <tr key={p.code} className="border-b border-line/60 last:border-0">
-                    <td className="py-3 pr-3 font-semibold">{p.name}</td>
-                    <td className="px-3 tabular-nums">{p.code === 'VEL' ? fmtINRShort(v) : <span className="text-muted">–</span>}</td>
-                    <td className="px-3 tabular-nums">{f ? fmtINRShort(f) : <span className="text-muted">–</span>}</td>
-                    <td className="px-3 font-semibold tabular-nums">{v + f ? fmtINRShort(v + f) : <span className="font-normal text-muted">–</span>}</td>
-                    <td className="px-3 tabular-nums">{fmtInt(zp?.leads ?? 0)}</td>
-                    <td className="px-3">
-                      {zp && zp.inbound + zp.missed ? (
-                        <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${missRate >= 0.3 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : missRate >= 0.2 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'}`}>{pct(missRate)}</span>
-                      ) : (
-                        <span className="text-muted">–</span>
-                      )}
-                    </td>
-                    <td className="px-3">
-                      {g?.employees ? (
-                        <div className="flex items-center gap-2">
-                          <div className="w-20">
-                            <Meter value={g.rate} />
-                          </div>
-                          <span className="tabular-nums">{pct(g.rate)}</span>
-                        </div>
-                      ) : (
-                        <span className="text-muted">–</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 text-xs text-muted">
-          Velocity = FunSquare collections · F&B = Petpooja outlets mapped to each property
-          {unassignedFnb > 0 && (
-            <>
-              {' '}· <b className="text-amber-700 dark:text-amber-400">{fmtINRShort(unassignedFnb)} F&B sales are from outlets not yet mapped to a property</b>
-              {can(me, 'settings') && (
-                <>
-                  {' '}(<Link href="/admin/sources" className="text-accent underline">map outlets</Link>)
-                </>
-              )}
-            </>
-          )}
-          {' '}· Ticket revenue will be added when Semnox is connected.
-        </p>
-      </Card>
-
-      {/* uploads + awaiting sources */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card title="Accounts & Feedback uploads" sources={['tally', 'tm']}>
-          <dl className="space-y-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted">Tally – last upload</dt>
-              <dd className="font-semibold">{tally?.[0] ? `${fmtDateTime(tally[0].uploadedAt)} · ${tally[0].uploadedBy.name}` : 'Awaiting first upload'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">Thought Metrics – last upload</dt>
-              <dd className="font-semibold">{feedback?.[0] ? `${fmtDateTime(feedback[0].uploadedAt)} · ${feedback[0].uploadedBy.name}` : 'Awaiting first upload'}</dd>
-            </div>
-          </dl>
-        </Card>
+      {/* ROW 5: sources not connected yet */}
+      <div className="grid gap-4 md:grid-cols-3">
         <Awaiting title="Tickets & Rides" source="semnox" reason="Connects when Semnox payment and API access are completed." params={['Tickets sold by product', 'Footfall by hour', 'Rides played, card recharges', 'Revenue by counter and payment mode']} />
         <Awaiting title="Retail" source="retail" reason="Waiting for Petpooja Retail API access." params={['Retail sales by outlet', 'Top items and categories', 'Returns, stock and low-stock items']} />
         <Awaiting title="Google Reviews" source="gbp" reason="API application submitted 5 Dec (case 5-0830000042591)." params={['Rating and new reviews per property', 'Unanswered reviews', 'Profile views, calls, directions']} />
       </div>
 
-      <p className="pb-2 text-center text-xs text-muted">
-        Updated: Velocity {fmtDateTime(fs?.lastSyncedAt ?? null)} · F&B {fmtDateTime(fnb?.lastSyncedAt ?? null)} · Zoho {fmtDateTime(z?.lastSyncedAt ?? null)} · greytHR {fmtDateTime(hr?.lastSyncedAt ?? null)}
+      <p className="pb-2 text-center text-[11.5px] text-muted">
+        Updated: Velocity {fmtDateTime(fs?.lastSyncedAt ?? null)} · F&amp;B {fmtDateTime(fnb?.lastSyncedAt ?? null)} · Zoho {fmtDateTime(z?.lastSyncedAt ?? null)} · greytHR {fmtDateTime(hr?.lastSyncedAt ?? null)} · IST
       </p>
     </main>
   );

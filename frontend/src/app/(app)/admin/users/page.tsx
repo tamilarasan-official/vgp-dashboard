@@ -14,8 +14,8 @@ export default async function UsersPage() {
 
   return (
     <main className="space-y-4 p-4 lg:p-0">
-      <div className="rounded-2xl border border-line bg-card px-5 py-4">
-        <h1 className="text-xl font-semibold">Users</h1>
+      <div className="px-1">
+        <h1 className="sr-only">Users</h1>
         <p className="text-sm text-muted">Who can log in, and which role each person has. What a role can see is set under Roles &amp; Access.</p>
       </div>
 

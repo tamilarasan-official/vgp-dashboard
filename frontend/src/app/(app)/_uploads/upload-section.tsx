@@ -45,7 +45,7 @@ export async function UploadSection(p: Props) {
   return (
     <main className="space-y-6 p-4 lg:p-0">
       <div>
-        <h1 className="text-2xl font-semibold">{p.title}</h1>
+        <h1 className="sr-only">{p.title}</h1>
         <p className="text-sm text-muted">
           {p.subtitle} · last upload {last ? `${fmtDateTime(last.uploadedAt)} by ${last.uploadedBy.name}` : 'not yet received'}
         </p>
@@ -54,10 +54,10 @@ export async function UploadSection(p: Props) {
       {canUpload && <UploadForm source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={p.hint} />}
 
       {!latest?.length ? (
-        <p className="rounded-xl border border-dashed border-line bg-card p-8 text-center text-sm text-muted">{p.emptyText}</p>
+        <p className="rounded-[26px] border border-dashed border-line bg-card p-8 text-center text-sm text-muted">{p.emptyText}</p>
       ) : (
         latest.map((u) => (
-          <section key={u.id} className="overflow-hidden rounded-2xl border border-line bg-card">
+          <section key={u.id} className="overflow-hidden surface rounded-[26px] border border-line">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line p-4">
               <div>
                 <h2 className="font-semibold">
@@ -69,7 +69,7 @@ export async function UploadSection(p: Props) {
                   Uploaded {fmtDateTime(u.uploadedAt)} by {u.uploadedBy.name} · {u.fileName}
                 </p>
               </div>
-              <a href={`/files/${u.id}`} className="rounded border border-line px-3 py-1 text-sm hover:bg-subtle">Download</a>
+              <a href={`/files/${u.id}`} className="rounded-full border border-line px-3.5 py-1.5 text-sm hover:bg-subtle">Download</a>
             </div>
             {!u.readable ? (
               <p className="p-4 text-sm text-muted">File saved. A preview is shown for Excel (.xlsx) and CSV files; use Download to open this file.</p>
@@ -99,7 +99,7 @@ export async function UploadSection(p: Props) {
       )}
 
       {!!history?.length && (
-        <section className="overflow-x-auto rounded-2xl border border-line bg-card">
+        <section className="overflow-x-auto surface rounded-[26px] border border-line">
           <h2 className="border-b border-line p-4 font-semibold">Upload history</h2>
           <table className="w-full text-sm">
             <thead className="bg-subtle text-left text-xs text-muted">

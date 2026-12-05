@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 // Runs before first paint: applies the saved theme (light / dark / system) so the page never flashes.
-const themeScript = `(function(){try{var c=localStorage.getItem('vgp-theme')||'system';var d=c==='dark'||(c==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
+const themeScript = `(function(){try{var c=localStorage.getItem('vgp-theme')||'dark';var d=c==='dark'||(c==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
 
 export default function RootLayout({
   children,

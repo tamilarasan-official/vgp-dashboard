@@ -43,11 +43,11 @@ const OPTIONS: { value: Choice; label: string; icon: React.ReactNode }[] = [
 ];
 
 /** Light / Dark / System switch. The choice is remembered on this device. */
-export function ThemeToggle() {
-  const [choice, setChoice] = useState<Choice>('system');
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+  const [choice, setChoice] = useState<Choice>('dark');
 
   useEffect(() => {
-    let saved: Choice = 'system';
+    let saved: Choice = 'dark';
     try {
       const v = localStorage.getItem(KEY);
       if (v === 'light' || v === 'dark' || v === 'system') saved = v;
@@ -58,7 +58,7 @@ export function ThemeToggle() {
     const onChange = () => {
       let current: Choice = 'system';
       try {
-        current = (localStorage.getItem(KEY) as Choice) || 'system';
+        current = (localStorage.getItem(KEY) as Choice) || 'dark';
       } catch {}
       if (current === 'system') apply('system');
     };
@@ -75,7 +75,7 @@ export function ThemeToggle() {
   };
 
   return (
-    <div role="radiogroup" aria-label="Colour theme" className="inline-flex rounded-md border border-line bg-card p-0.5">
+    <div role="radiogroup" aria-label="Colour theme" className="inline-flex rounded-full border border-line bg-card p-1">
       {OPTIONS.map((o) => (
         <button
           key={o.value}
@@ -84,10 +84,10 @@ export function ThemeToggle() {
           aria-checked={choice === o.value}
           title={`${o.label} theme`}
           onClick={() => pick(o.value)}
-          className={`flex items-center gap-1 rounded px-2 py-1 text-xs ${choice === o.value ? 'bg-accent text-white' : 'text-muted hover:text-foreground'}`}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs ${choice === o.value ? 'bg-foreground font-semibold text-background' : 'text-muted hover:text-foreground'}`}
         >
           {o.icon}
-          <span className="hidden md:inline">{o.label}</span>
+          {!compact && <span className="hidden md:inline">{o.label}</span>}
         </button>
       ))}
     </div>

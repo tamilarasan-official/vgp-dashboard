@@ -52,7 +52,7 @@ const days = (v: number) => fmtInt(Math.round(v * 10) / 10);
 function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: 'warn' | 'good' }) {
   const color = tone === 'warn' ? 'text-rose-600 dark:text-rose-400' : tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : '';
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="surface rounded-[26px] border border-line p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${color}`}>{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -71,8 +71,8 @@ function Bars({ rows, label, value, format = fmtInt }: { rows: Record<string, un
             <span className="truncate">{String(r[label])}</span>
             <span className="tabular-nums text-muted">{format(Number(r[value]))}</span>
           </div>
-          <div className="mt-1 h-2 rounded bg-subtle">
-            <div className="h-2 rounded bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
+          <div className="hatch mt-1 h-2 rounded-full">
+            <div className="h-2 rounded-full bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -104,14 +104,14 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
     <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">HR &amp; Attendance</h1>
+          <h1 className="sr-only">HR &amp; Attendance</h1>
           <p className="text-sm text-muted">
             Source: greytHR · {from} to {to} · last synced {fmtDateTime(data?.lastSyncedAt ?? null)}
           </p>
         </div>
         <nav className="flex flex-wrap gap-2 text-sm">
           {presets.map((p) => (
-            <Link key={p.label} href={href({ from: p.from, to: p.to })} className="rounded border border-line bg-card px-3 py-1 hover:bg-subtle">
+            <Link key={p.label} href={href({ from: p.from, to: p.to })} className="rounded-full border border-line bg-card px-3.5 py-1.5 text-muted hover:text-foreground">
               {p.label}
             </Link>
           ))}
@@ -123,7 +123,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           <Link
             key={g.code}
             href={href({ group: g.code })}
-            className={`rounded-full border px-3 py-1 ${group === g.code ? 'border-accent bg-accent text-white' : 'border-line bg-card hover:bg-subtle'}`}
+            className={`rounded-full border px-3.5 py-1.5 ${group === g.code ? 'border-foreground bg-foreground text-background' : 'border-line bg-card hover:bg-subtle'}`}
           >
             {g.label}
           </Link>
@@ -131,7 +131,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
       </nav>
 
       {!data ? (
-        <p className="mt-6 rounded border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
+        <p className="mt-6 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
       ) : (
         <>
 
@@ -158,7 +158,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           </section>
 
           {group === 'ALL' && (
-            <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+            <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
               <h2 className="border-b border-line p-4 font-medium">By area</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -188,11 +188,11 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           )}
 
           <section className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">First punch-in time</h2>
               <Bars rows={data.inTimes.map((h) => ({ ...h, label: `${String(h.hour).padStart(2, '0')}:00 – ${String(h.hour).padStart(2, '0')}:59` }))} label="label" value="punches" />
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-line bg-card">
+            <div className="overflow-x-auto surface rounded-[26px] border border-line">
               <h2 className="border-b border-line p-4 font-medium">Joiners &amp; leavers (12 months)</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -217,7 +217,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+          <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
             <h2 className="border-b border-line p-4 font-medium">By shift</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -247,7 +247,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
             </table>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+          <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">

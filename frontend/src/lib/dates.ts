@@ -18,9 +18,14 @@ export const RANGES = [
   { key: '30d', label: '30 days' },
 ] as const;
 
-/** Resolve a range key to from/to dates (IST). */
-export function resolveRange(key: string | undefined): { key: string; from: string; to: string; label: string } {
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Resolve a range key (or an explicit from/to, e.g. a day picked on the calendar) to from/to dates (IST). */
+export function resolveRange(key: string | undefined, cFrom?: string, cTo?: string): { key: string; from: string; to: string; label: string } {
   const t = istToday();
+  if (key === 'custom' && cFrom && cTo && ISO.test(cFrom) && ISO.test(cTo) && cFrom <= cTo && cTo <= t && cFrom >= addDays(t, -400)) {
+    return { key: 'custom', from: cFrom, to: cTo, label: cFrom === cTo ? fmtDay(cFrom) : `${fmtDay(cFrom)} – ${fmtDay(cTo)}` };
+  }
   const monthStart = `${t.slice(0, 8)}01`;
   const lastMonthEnd = addDays(monthStart, -1);
   const map: Record<string, [string, string]> = {

@@ -61,7 +61,7 @@ const mins = (m: number) => (m >= 60 ? `${fmtInt(Math.floor(m / 60))}h ${m % 60}
 
 function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: 'warn' }) {
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="surface rounded-[26px] border border-line p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === 'warn' ? 'text-rose-600 dark:text-rose-400' : ''}`}>{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -80,8 +80,8 @@ function Bars({ rows, label, value, format = fmtInt }: { rows: Record<string, un
             <span className="truncate">{String(r[label])}</span>
             <span className="tabular-nums text-muted">{format(Number(r[value]))}</span>
           </div>
-          <div className="mt-1 h-2 rounded bg-subtle">
-            <div className="h-2 rounded bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
+          <div className="hatch mt-1 h-2 rounded-full">
+            <div className="h-2 rounded-full bg-accent" style={{ width: `${(Number(r[value]) / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -104,7 +104,7 @@ function HourBars({ rows }: { rows: Summary['callsByHour'] }) {
                 {fmtInt(r.total)} · {share(r.missed, r.total)} missed
               </span>
             </div>
-            <div className="mt-1 flex h-2 overflow-hidden rounded bg-subtle">
+            <div className="hatch mt-1 flex h-2 overflow-hidden rounded-full">
               <div className="h-2 bg-accent" style={{ width: `${(r.inbound / max) * 100}%` }} />
               <div className="h-2 bg-rose-500" style={{ width: `${(r.missed / max) * 100}%` }} />
             </div>
@@ -137,7 +137,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Leads &amp; Calls</h1>
+          <h1 className="sr-only">Leads &amp; Calls</h1>
           <p className="text-sm text-muted">
             Source: Zoho CRM · {from} to {to} · last synced {fmtDateTime(data?.lastSyncedAt ?? null)}
           </p>
@@ -146,7 +146,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           {PRESETS.map((p) => {
             const t = istToday();
             return (
-              <Link key={p.label} href={href({ from: addDays(t, -p.days), to: t })} className="rounded border border-line bg-card px-3 py-1 hover:bg-subtle">
+              <Link key={p.label} href={href({ from: addDays(t, -p.days), to: t })} className="rounded-full border border-line bg-card px-3.5 py-1.5 text-muted hover:text-foreground">
                 {p.label}
               </Link>
             );
@@ -159,7 +159,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           <Link
             key={p.code}
             href={href({ property: p.code })}
-            className={`rounded-full border px-3 py-1 ${property === p.code ? 'border-accent bg-accent text-white' : 'border-line bg-card hover:bg-subtle'}`}
+            className={`rounded-full border px-3.5 py-1.5 ${property === p.code ? 'border-foreground bg-foreground text-background' : 'border-line bg-card hover:bg-subtle'}`}
           >
             {p.label}
           </Link>
@@ -167,11 +167,11 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
       </nav>
 
       {!data ? (
-        <p className="mt-6 rounded border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
+        <p className="mt-6 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">Could not load data from the backend.</p>
       ) : (
         <>
           {unassigned && (unassigned.leads > 0 || unassigned.inbound + unassigned.missed > 0) && unmappedLines > 0 && (
-            <p className="mt-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+            <p className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
               {fmtInt(unassigned.leads)} leads and {fmtInt(unassigned.inbound + unassigned.missed + unassigned.outbound)} calls in this period are not linked to a property yet.
               They will be assigned automatically once each VGP phone line is mapped to its property ({unmappedLines} lines pending).
             </p>
@@ -200,7 +200,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           </section>
 
           {property === 'ALL' && (
-            <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+            <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
               <h2 className="border-b border-line p-4 font-medium">By property</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -232,26 +232,26 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           )}
 
           <section className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Leads by source</h2>
               <Bars rows={data.leadsBySource} label="source" value="leads" />
             </div>
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Leads by status</h2>
               <Bars rows={data.leadsByStatus} label="status" value="leads" />
             </div>
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Leads by ad offer</h2>
               <Bars rows={data.leadsByOffer.map((o) => ({ ...o, offer: o.offer.replace(/_/g, ' ') }))} label="offer" value="leads" />
             </div>
           </section>
 
           <section className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-line bg-card p-4">
+            <div className="surface rounded-[26px] border border-line p-4">
               <h2 className="mb-3 font-medium">Incoming calls by hour (IST)</h2>
               <HourBars rows={data.callsByHour} />
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-line bg-card">
+            <div className="overflow-x-auto surface rounded-[26px] border border-line">
               <h2 className="border-b border-line p-4 font-medium">Calls by staff</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -299,7 +299,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+          <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -329,7 +329,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             </table>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
+          <section className="mt-6 overflow-x-auto surface rounded-[26px] border border-line">
             <h2 className="border-b border-line p-4 font-medium">VGP phone lines</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">

@@ -3,14 +3,14 @@
 import { useActionState, useState } from 'react';
 import { ActionResult, createUser, deleteRole, mapOutlet, resetPassword, saveRole, updateUser } from './actions';
 
-const input = 'w-full rounded-lg border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
-const btn = 'rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-strong disabled:opacity-50';
-const btn2 = 'rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-subtle disabled:opacity-50';
+const input = 'w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
+const btn = 'rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-50';
+const btn2 = 'rounded-full border border-line px-3 py-1.5 text-xs hover:bg-subtle disabled:opacity-50';
 
 function Note({ s }: { s: ActionResult }) {
   if (!s) return null;
   return (
-    <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${s.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+    <div className={`mt-2 rounded-xl px-3 py-2 text-xs ${s.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
       {s.message}
       {s.password && (
         <div className="mt-1">
@@ -60,7 +60,7 @@ export function UserRowActions({ id, role, active, roles, self, locked }: { id: 
       <div className="flex flex-wrap items-center gap-2">
         <form action={saveAct} className="flex items-center gap-1">
           <input type="hidden" name="id" value={id} />
-          <select name="role" defaultValue={role} className="rounded-lg border border-line bg-background px-2 py-1.5 text-xs">
+          <select name="role" defaultValue={role} className="rounded-full border border-line bg-background px-3 py-1.5 text-xs">
             {roles.map((r) => (
               <option key={r.code} value={r.code}>
                 {r.name}
@@ -158,7 +158,7 @@ export function OutletMapForm({ restId, propertyCode, properties }: { restId: st
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="restId" value={restId} />
-      <select name="propertyCode" defaultValue={propertyCode ?? ''} className="rounded-lg border border-line bg-background px-2 py-1.5 text-sm">
+      <select name="propertyCode" defaultValue={propertyCode ?? ''} className="rounded-full border border-line bg-background px-3 py-1.5 text-sm">
         <option value="">Not mapped</option>
         {properties.map((p) => (
           <option key={p.code} value={p.code}>
