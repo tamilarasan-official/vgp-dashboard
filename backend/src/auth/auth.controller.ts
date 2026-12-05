@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { Public, Role, SessionUser, signSession, verifyPassword } from './auth.util';
+import { Public, RequestUser, SessionUser, signSession, verifyPassword } from './auth.util';
 
 // Simple in-memory throttle: max 10 failed logins per email per 15 minutes.
 const failures = new Map<string, { count: number; until: number }>();
@@ -27,14 +27,14 @@ export class AuthController {
     }
     failures.delete(email);
     await this.prisma.appUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    const sessionUser: SessionUser = { id: user.id, email: user.email, name: user.name, role: user.role as Role };
+    const sessionUser: SessionUser = { id: user.id, email: user.email, name: user.name };
     const { token, expiresAt } = signSession(sessionUser);
     return { token, expiresAt, user: sessionUser };
   }
 
-  /** GET /api/auth/me - the logged-in user. */
+  /** GET /api/auth/me - the logged-in user with role and permissions. */
   @Get('me')
-  me(@Req() req: { user: SessionUser }) {
+  me(@Req() req: { user: RequestUser }) {
     return req.user;
   }
 }

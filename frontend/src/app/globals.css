@@ -5,14 +5,14 @@
 
 /* Colour tokens - one set for light mode, one for dark mode. Components use these, never fixed colours. */
 :root {
-  --background: #f6f5fa;
-  --foreground: #1b1630;
+  --background: #eef0f7;
+  --foreground: #111827;
   --card: #ffffff;
-  --line: #e4e0ef;
-  --muted: #625d78;
-  --subtle: #f0edf7;
-  --accent: #6b2fd6;
-  --accent-strong: #5a22bd;
+  --line: #e5e7f0;
+  --muted: #6b7280;
+  --subtle: #f3f4f9;
+  --accent: #5b5bf0;
+  --accent-strong: #4646d8;
   color-scheme: light;
 }
 
@@ -25,8 +25,8 @@
     --line: #2e2a40;
     --muted: #a7a2bc;
     --subtle: #25213a;
-    --accent: #9d72f0;
-    --accent-strong: #b08cf5;
+    --accent: #8b8cf8;
+    --accent-strong: #a5a6fa;
     color-scheme: dark;
   }
 }
@@ -38,8 +38,8 @@
   --line: #2e2a40;
   --muted: #a7a2bc;
   --subtle: #25213a;
-  --accent: #9d72f0;
-  --accent-strong: #b08cf5;
+  --accent: #8b8cf8;
+  --accent-strong: #a5a6fa;
   color-scheme: dark;
 }
 

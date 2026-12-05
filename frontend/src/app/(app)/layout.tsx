@@ -1,54 +1,64 @@
 import { redirect } from 'next/navigation';
-import { getMe } from '@/lib/api';
-import { NavLinks } from './nav-links';
+import { can, getMe } from '@/lib/api';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NavGroup, Sidebar } from './sidebar';
 
-const ALL_LINKS = [
-  { href: '/', label: 'Overview', roles: ['admin', 'viewer'] },
-  { href: '/velocity', label: 'Velocity', roles: ['admin', 'viewer'] },
-  { href: '/crm', label: 'Leads & Calls', roles: ['admin', 'viewer'] },
-  { href: '/hr', label: 'HR & Attendance', roles: ['admin', 'viewer'] },
-  { href: '/tally', label: 'Accounts (Tally)', roles: ['admin', 'viewer', 'tally_uploader'] },
-  { href: '/feedback', label: 'Customer Feedback', roles: ['admin', 'viewer', 'feedback_uploader'] },
+/** Menu, grouped like the design. Each item shows only if the user's role has its permission. */
+const MENU: { title: string; items: { href: string; label: string; icon: string; perm: string; tag?: string; pending?: boolean }[] }[] = [
+  { title: '', items: [{ href: '/', label: 'Overview', icon: '▦', perm: 'overview' }] },
+  {
+    title: 'REVENUE',
+    items: [
+      { href: '/tickets', label: 'Tickets & Rides', icon: '🎟', perm: 'tickets', pending: true },
+      { href: '/velocity', label: 'Velocity Arcade', icon: '🕹', perm: 'velocity', tag: 'FunSquare' },
+      { href: '/fnb', label: 'Food & Beverage', icon: '🍽', perm: 'fnb', tag: 'Petpooja' },
+      { href: '/retail', label: 'Retail', icon: '🛍', perm: 'retail', pending: true },
+      { href: '/tally', label: 'Accounts', icon: '₹', perm: 'tally.view|tally.upload', tag: 'Tally' },
+    ],
+  },
+  {
+    title: 'CUSTOMERS',
+    items: [
+      { href: '/crm', label: 'Leads & Calls', icon: '☎', perm: 'crm', tag: 'Zoho' },
+      { href: '/reviews', label: 'Google Reviews', icon: '★', perm: 'reviews', pending: true },
+      { href: '/feedback', label: 'Guest Feedback', icon: '☺', perm: 'feedback.view|feedback.upload', tag: 'T. Metrics' },
+    ],
+  },
+  { title: 'PEOPLE', items: [{ href: '/hr', label: 'Staff & Attendance', icon: '👥', perm: 'hr', tag: 'greytHR' }] },
+  {
+    title: 'ADMIN',
+    items: [
+      { href: '/admin/users', label: 'Users', icon: '👤', perm: 'users' },
+      { href: '/admin/roles', label: 'Roles & Access', icon: '⚿', perm: 'users' },
+      { href: '/admin/sources', label: 'Data Sources', icon: '⛁', perm: 'settings' },
+    ],
+  },
 ];
-
-const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin',
-  viewer: 'Management',
-  tally_uploader: 'Accounts team',
-  feedback_uploader: 'Feedback team',
-};
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
   if (!me) redirect('/login');
-  const links = ALL_LINKS.filter((l) => l.roles.includes(me.role));
+
+  const groups: NavGroup[] = MENU.map((g) => ({
+    title: g.title,
+    items: g.items.filter((i) => i.perm.split('|').some((p) => can(me, p))).map(({ perm: _p, ...rest }) => rest),
+  })).filter((g) => g.items.length);
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-10 border-b border-line bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-3 sm:px-8">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-white">V</div>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold">VGP Executive Dashboard</div>
-              <div className="text-xs text-muted">VGP Wonder World group</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-right leading-tight sm:block">
-              <span className="block">{me.name}</span>
-              <span className="block text-xs text-muted">{ROLE_LABEL[me.role] ?? me.role}</span>
-            </span>
+    <div className="min-h-screen bg-background lg:flex lg:gap-4 lg:p-4">
+      <Sidebar
+        groups={groups}
+        user={{ name: me.name, role: me.roleName }}
+        footer={
+          <div className="space-y-2">
             <ThemeToggle />
-            <a href="/logout" className="rounded border border-line px-3 py-1 hover:bg-subtle">Sign out</a>
+            <a href="/logout" className="block rounded-lg border border-line px-3 py-1.5 text-center text-xs hover:bg-subtle">
+              Sign out
+            </a>
           </div>
-        </div>
-        <div className="mx-auto max-w-6xl px-4 sm:px-8">
-          <NavLinks links={links.map(({ href, label }) => ({ href, label }))} />
-        </div>
-      </header>
-      {children}
+        }
+      />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

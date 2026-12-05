@@ -413,6 +413,7 @@ model AppUser {
   passwordHash String    @map("password_hash")
   role         String    @default("viewer")
   active       Boolean   @default(true)
+  roleRef      AppRole   @relation(fields: [role], references: [code], onUpdate: Cascade)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
 
@@ -443,4 +444,112 @@ model Upload {
 
   @@index([source, uploadedAt])
   @@map("upload")
+}
+
+// ---------------- Roles (managed by the owner in the dashboard) ----------------
+
+model AppRole {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  name        String
+  description String?
+  permissions String[] // page / action keys, see auth/permissions.ts
+  system      Boolean  @default(false) // owner role: cannot be edited or deleted
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users AppUser[]
+
+  @@map("app_role")
+}
+
+// ---------------- Petpooja F&B (Get Orders API) ----------------
+// No customer data is stored (name, phone, address, GSTIN are dropped on receipt).
+
+model PpOutlet {
+  restId       String   @id @map("rest_id") // mapping code used in API calls
+  petpoojaId   String   @map("petpooja_id")
+  name         String
+  propertyCode String?  @map("property_code") // WW / IR / VEL / FLY / OUT (roadside, outside VGP), set by admin
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  orders PpOrder[]
+
+  @@map("pp_outlet")
+}
+
+model PpOrder {
+  id                BigInt   @id @default(autoincrement())
+  restId            String   @map("rest_id")
+  orderId           String   @map("order_id")
+  refId             String?  @map("ref_id")
+  orderDate         DateTime @map("order_date") @db.Date
+  createdOn         DateTime @map("created_on") @db.Timestamptz(3)
+  orderType         String?  @map("order_type")
+  subOrderType      String?  @map("sub_order_type")
+  orderFrom         String?  @map("order_from")
+  paymentType       String?  @map("payment_type")
+  customPaymentType String?  @map("custom_payment_type")
+  status            String
+  tableNo           String?  @map("table_no")
+  persons           Int      @default(0)
+  coreTotal         Decimal  @default(0) @map("core_total") @db.Decimal(14, 2)
+  discountTotal     Decimal  @default(0) @map("discount_total") @db.Decimal(14, 2)
+  taxTotal          Decimal  @default(0) @map("tax_total") @db.Decimal(14, 2)
+  serviceCharge     Decimal  @default(0) @map("service_charge") @db.Decimal(14, 2)
+  deliveryCharges   Decimal  @default(0) @map("delivery_charges") @db.Decimal(14, 2)
+  containerCharges  Decimal  @default(0) @map("container_charges") @db.Decimal(14, 2)
+  roundOff          Decimal  @default(0) @map("round_off") @db.Decimal(14, 2)
+  tip               Decimal  @default(0) @db.Decimal(14, 2)
+  waivedOff         Decimal  @default(0) @map("waived_off") @db.Decimal(14, 2)
+  total             Decimal  @default(0) @db.Decimal(14, 2)
+  billerName        String?  @map("biller_name")
+  onlineOrderId     String?  @map("online_order_id")
+  cancelReason      String?  @map("cancel_reason")
+  compReason        String?  @map("comp_reason")
+  taxes             Json?
+  discounts         Json?
+  syncedAt          DateTime @default(now()) @updatedAt @map("synced_at") @db.Timestamptz(3)
+
+  outlet   PpOutlet         @relation(fields: [restId], references: [restId])
+  items    PpOrderItem[]
+  payments PpOrderPayment[]
+
+  @@unique([restId, orderId])
+  @@index([orderDate])
+  @@map("pp_order")
+}
+
+model PpOrderItem {
+  id           BigInt  @id @default(autoincrement())
+  orderPk      BigInt  @map("order_pk")
+  itemId       String? @map("item_id")
+  itemCode     String? @map("item_code")
+  name         String
+  categoryId   String? @map("category_id")
+  categoryName String? @map("category_name")
+  price        Decimal @default(0) @db.Decimal(14, 4)
+  quantity     Decimal @default(0) @db.Decimal(12, 3)
+  total        Decimal @default(0) @db.Decimal(14, 2)
+  discount     Decimal @default(0) @db.Decimal(14, 2)
+  tax          Decimal @default(0) @db.Decimal(14, 2)
+  addons       Json?
+
+  order PpOrder @relation(fields: [orderPk], references: [id], onDelete: Cascade)
+
+  @@index([orderPk])
+  @@map("pp_order_item")
+}
+
+model PpOrderPayment {
+  id      BigInt  @id @default(autoincrement())
+  orderPk BigInt  @map("order_pk")
+  mode    String // Cash, Card, UPI (Gpay etc.), ...
+  amount  Decimal @db.Decimal(14, 2)
+
+  order PpOrder @relation(fields: [orderPk], references: [id], onDelete: Cascade)
+
+  @@index([orderPk])
+  @@map("pp_order_payment")
 }

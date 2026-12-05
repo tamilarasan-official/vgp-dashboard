@@ -1,3 +1,4 @@
+import { requirePerm } from '@/lib/guard';
 import Link from 'next/link';
 import { apiGet, fmtDateTime, fmtInt } from '@/lib/api';
 
@@ -51,7 +52,7 @@ const days = (v: number) => fmtInt(Math.round(v * 10) / 10);
 function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: 'warn' | 'good' }) {
   const color = tone === 'warn' ? 'text-rose-600 dark:text-rose-400' : tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : '';
   return (
-    <div className="rounded-lg border border-line bg-card p-4">
+    <div className="rounded-2xl border border-line bg-card p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${color}`}>{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -80,6 +81,7 @@ function Bars({ rows, label, value, format = fmtInt }: { rows: Record<string, un
 }
 
 export default async function HrPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; group?: string }> }) {
+  await requirePerm('hr');
   const sp = await searchParams;
   const yesterday = addDays(istToday(), -1);
   const to = sp.to ?? yesterday;
@@ -99,7 +101,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   const s = data?.snapshot;
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-8">
+    <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">HR &amp; Attendance</h1>
@@ -156,7 +158,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           </section>
 
           {group === 'ALL' && (
-            <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+            <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
               <h2 className="border-b border-line p-4 font-medium">By area</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -186,11 +188,11 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           )}
 
           <section className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">First punch-in time</h2>
               <Bars rows={data.inTimes.map((h) => ({ ...h, label: `${String(h.hour).padStart(2, '0')}:00 – ${String(h.hour).padStart(2, '0')}:59` }))} label="label" value="punches" />
             </div>
-            <div className="overflow-x-auto rounded-lg border border-line bg-card">
+            <div className="overflow-x-auto rounded-2xl border border-line bg-card">
               <h2 className="border-b border-line p-4 font-medium">Joiners &amp; leavers (12 months)</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -215,7 +217,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
             <h2 className="border-b border-line p-4 font-medium">By shift</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -245,7 +247,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
             </table>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">

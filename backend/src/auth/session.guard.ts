@@ -1,11 +1,13 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
-import { IS_PUBLIC, Role, ROLES_KEY, verifySession } from './auth.util';
+import { IS_PUBLIC, PERMS_KEY, RequestUser, verifySession } from './auth.util';
+import { OWNER_ROLE } from './permissions';
 
 /**
  * Global guard: every API route needs a valid session token (Authorization: Bearer ...)
- * unless marked @Public(). Users that were deactivated lose access immediately.
+ * unless marked @Public(). Role and permissions are read from the database on each request,
+ * so changes made by the owner (or a deactivation) apply immediately.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -23,14 +25,26 @@ export class SessionGuard implements CanActivate {
     const session = header.startsWith('Bearer ') ? verifySession(header.slice(7)) : null;
     if (!session) throw new UnauthorizedException('Please log in');
 
-    const user = await this.prisma.appUser.findUnique({ where: { id: session.id }, select: { active: true, role: true } });
+    const user = await this.prisma.appUser.findUnique({
+      where: { id: session.id },
+      select: { id: true, email: true, name: true, active: true, role: true, roleRef: { select: { name: true, permissions: true } } },
+    });
     if (!user?.active) throw new UnauthorizedException('Account disabled');
 
-    const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
-    if (roles?.length && user.role !== 'admin' && !roles.includes(user.role as Role)) {
-      throw new ForbiddenException('Not allowed for your role');
+    const me: RequestUser = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      roleName: user.roleRef.name,
+      permissions: user.roleRef.permissions,
+      isOwner: user.role === OWNER_ROLE,
+    };
+    const perms = this.reflector.getAllAndOverride<string[]>(PERMS_KEY, targets);
+    if (perms?.length && !me.isOwner && !perms.some((p) => me.permissions.includes(p))) {
+      throw new ForbiddenException('Your role does not have access to this');
     }
-    req.user = { id: session.id, email: session.email, name: session.name, role: user.role };
+    req.user = me;
     return true;
   }
 }

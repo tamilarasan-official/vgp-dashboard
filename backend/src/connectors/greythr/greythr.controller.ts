@@ -1,4 +1,4 @@
-import { Public, Roles } from '../../auth/auth.util';
+import { Perm, Public } from '../../auth/auth.util';
 import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminKeyGuard } from '../../common/admin-key.guard';
 import { addDays, dateRange, istToday, isIsoDate } from '../../common/ist-date';
@@ -14,7 +14,7 @@ export class GreythrController {
 
   /** GET /api/greythr/summary?from&to&group=ALL|WW|IR|FLY|VEL|COMMON (default: last 7 days up to yesterday). */
   @Get('summary')
-  @Roles('viewer')
+  @Perm('hr', 'overview')
   summary(@Query('from') from?: string, @Query('to') to?: string, @Query('group') group?: string) {
     const end = isIsoDate(to) ? to : addDays(istToday(), -1);
     const start = isIsoDate(from) ? from : addDays(end, -6);

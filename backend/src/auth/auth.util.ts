@@ -1,23 +1,30 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { SetMetadata } from '@nestjs/common';
 
-/** Roles: admin (everything), viewer (management, read-only), tally_uploader, feedback_uploader. */
-export const ROLES = ['admin', 'viewer', 'tally_uploader', 'feedback_uploader'] as const;
-export type Role = (typeof ROLES)[number];
+import { Permission } from './permissions';
 
 export interface SessionUser {
   id: number;
   email: string;
   name: string;
-  role: Role;
+}
+
+/** The logged-in user as seen by controllers (role and permissions are read fresh on every request). */
+export interface RequestUser extends SessionUser {
+  role: string;
+  roleName: string;
+  permissions: string[];
+  isOwner: boolean;
 }
 
 export const IS_PUBLIC = 'isPublic';
-export const ROLES_KEY = 'roles';
+export const PERMS_KEY = 'perms';
 /** Route needs no login (it is protected another way, e.g. agent token or admin key). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
-/** Route needs one of these roles (admin is always allowed). */
-export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
+/** Route needs at least one of these permissions (the owner always passes). */
+export const Perm = (...perms: Permission[]) => SetMetadata(PERMS_KEY, perms);
+
+export const can = (u: RequestUser, perm: string) => u.isOwner || u.permissions.includes(perm);
 
 // ---- passwords: scrypt, stored as scrypt$<salt>$<hash> ----
 export function hashPassword(password: string): string {
@@ -44,7 +51,7 @@ function secret(): string {
 
 export function signSession(user: SessionUser): { token: string; expiresAt: Date } {
   const exp = Date.now() + SESSION_HOURS * 3600_000;
-  const payload = Buffer.from(JSON.stringify({ ...user, exp })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, name: user.name, exp })).toString('base64url');
   const sig = createHmac('sha256', secret()).update(payload).digest('base64url');
   return { token: `${payload}.${sig}`, expiresAt: new Date(exp) };
 }

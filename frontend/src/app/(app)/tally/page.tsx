@@ -7,7 +7,8 @@ export default function TallyPage() {
       path="/tally"
       title="Accounts (Tally)"
       subtitle="Daily Excel exports from TallyPrime, uploaded by the accounts team"
-      uploaderRole="tally_uploader"
+      uploadPerm="tally.upload"
+      viewPerm="tally.view"
       reportTypes={[
         { value: 'daybook', label: 'Day Book' },
         { value: 'trial_balance', label: 'Trial Balance' },

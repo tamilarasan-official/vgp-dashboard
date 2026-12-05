@@ -9,13 +9,15 @@ export const UPLOAD_SOURCES = {
     label: 'Tally',
     reportTypes: ['daybook', 'trial_balance', 'bills_receivable', 'bills_payable', 'other'],
     companies: ['VGP Promoters Private Limited', 'VGP Madras Canteen LLP'],
-    roles: ['tally_uploader'],
+    viewPerm: 'tally.view',
+    uploadPerm: 'tally.upload',
   },
   thoughtmetrics: {
     label: 'Customer Feedback (Thought Metrics)',
     reportTypes: ['survey_responses', 'nps_summary', 'other'],
     companies: [] as string[],
-    roles: ['feedback_uploader'],
+    viewPerm: 'feedback.view',
+    uploadPerm: 'feedback.upload',
   },
 } as const;
 export type UploadSource = keyof typeof UPLOAD_SOURCES;

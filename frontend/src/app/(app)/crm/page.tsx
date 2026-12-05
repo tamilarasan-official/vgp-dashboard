@@ -1,3 +1,4 @@
+import { requirePerm } from '@/lib/guard';
 import Link from 'next/link';
 import { apiGet, fmtDateTime, fmtInt } from '@/lib/api';
 
@@ -60,7 +61,7 @@ const mins = (m: number) => (m >= 60 ? `${fmtInt(Math.floor(m / 60))}h ${m % 60}
 
 function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: 'warn' }) {
   return (
-    <div className="rounded-lg border border-line bg-card p-4">
+    <div className="rounded-2xl border border-line bg-card p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === 'warn' ? 'text-rose-600 dark:text-rose-400' : ''}`}>{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -119,6 +120,7 @@ function HourBars({ rows }: { rows: Summary['callsByHour'] }) {
 }
 
 export default async function CrmPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; property?: string }> }) {
+  await requirePerm('crm');
   const sp = await searchParams;
   const to = sp.to ?? istToday();
   const from = sp.from ?? addDays(to, -6);
@@ -132,7 +134,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   const unmappedLines = data?.lines.filter((l) => !l.propertyCode).length ?? 0;
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-8">
+    <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Leads &amp; Calls</h1>
@@ -198,7 +200,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           </section>
 
           {property === 'ALL' && (
-            <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+            <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
               <h2 className="border-b border-line p-4 font-medium">By property</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -230,26 +232,26 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
           )}
 
           <section className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Leads by source</h2>
               <Bars rows={data.leadsBySource} label="source" value="leads" />
             </div>
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Leads by status</h2>
               <Bars rows={data.leadsByStatus} label="status" value="leads" />
             </div>
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Leads by ad offer</h2>
               <Bars rows={data.leadsByOffer.map((o) => ({ ...o, offer: o.offer.replace(/_/g, ' ') }))} label="offer" value="leads" />
             </div>
           </section>
 
           <section className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Incoming calls by hour (IST)</h2>
               <HourBars rows={data.callsByHour} />
             </div>
-            <div className="overflow-x-auto rounded-lg border border-line bg-card">
+            <div className="overflow-x-auto rounded-2xl border border-line bg-card">
               <h2 className="border-b border-line p-4 font-medium">Calls by staff</h2>
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-muted">
@@ -297,7 +299,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -327,7 +329,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             </table>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
             <h2 className="border-b border-line p-4 font-medium">VGP phone lines</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">

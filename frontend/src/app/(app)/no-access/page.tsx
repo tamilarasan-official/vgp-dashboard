@@ -1,0 +1,10 @@
+export default function NoAccess() {
+  return (
+    <main className="p-4 lg:p-0">
+      <div className="rounded-2xl border border-line bg-card p-10 text-center">
+        <h1 className="text-lg font-semibold">No access</h1>
+        <p className="mt-2 text-sm text-muted">Your role does not include this page. Ask the owner to give your role access.</p>
+      </div>
+    </main>
+  );
+}

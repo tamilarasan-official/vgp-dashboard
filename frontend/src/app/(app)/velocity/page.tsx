@@ -1,3 +1,4 @@
+import { requirePerm } from '@/lib/guard';
 import Link from 'next/link';
 import { apiGet, fmtDateTime, fmtINR, fmtInt } from '@/lib/api';
 
@@ -42,7 +43,7 @@ function addDays(d: string, n: number) {
 
 function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-lg border border-line bg-card p-4">
+    <div className="rounded-2xl border border-line bg-card p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
       {note && <div className="mt-1 text-xs text-muted">{note}</div>}
@@ -70,13 +71,14 @@ function Bars({ rows, label, value, format }: { rows: Record<string, unknown>[];
 }
 
 export default async function VelocityPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+  await requirePerm('velocity');
   const sp = await searchParams;
   const to = sp.to ?? istToday();
   const from = sp.from ?? addDays(to, -6);
   const data = await apiGet<Summary>(`/funsquare/summary?from=${from}&to=${to}`);
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-8">
+    <main className="p-4 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Velocity</h1>
@@ -112,21 +114,21 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
           </section>
 
           <section className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Revenue by game</h2>
               <Bars rows={data.byGame} label="game" value="amount" format={fmtINR} />
             </div>
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Recharges by payment mode</h2>
               <Bars rows={data.byPaymentMode} label="mode" value="amount" format={fmtINR} />
             </div>
-            <div className="rounded-lg border border-line bg-card p-4">
+            <div className="rounded-2xl border border-line bg-card p-4">
               <h2 className="mb-3 font-medium">Game plays by hour (IST)</h2>
               <Bars rows={data.byHour.map((h) => ({ ...h, label: `${String(h.hour).padStart(2, '0')}:00` }))} label="label" value="plays" format={fmtInt} />
             </div>
           </section>
 
-          <section className="mt-6 overflow-x-auto rounded-lg border border-line bg-card">
+          <section className="mt-6 overflow-x-auto rounded-2xl border border-line bg-card">
             <h2 className="border-b border-line p-4 font-medium">Daily</h2>
             <table className="w-full text-sm">
               <thead className="bg-subtle text-left text-xs text-muted">
@@ -154,7 +156,7 @@ export default async function VelocityPage({ searchParams }: { searchParams: Pro
             </table>
           </section>
 
-          <section className="mt-6 rounded-lg border border-line bg-card p-4">
+          <section className="mt-6 rounded-2xl border border-line bg-card p-4">
             <h2 className="mb-3 font-medium">Recharges by cashier</h2>
             <Bars rows={data.byCashier} label="cashier" value="amount" format={fmtINR} />
           </section>

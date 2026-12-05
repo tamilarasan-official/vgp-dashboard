@@ -1,4 +1,4 @@
-import { Public, Roles } from '../../auth/auth.util';
+import { Perm, Public } from '../../auth/auth.util';
 import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminKeyGuard } from '../../common/admin-key.guard';
 import { addDays, dateRange, istToday, isIsoDate } from '../../common/ist-date';
@@ -16,7 +16,7 @@ export class FunsquareController {
 
   /** GET /api/funsquare/summary?from=YYYY-MM-DD&to=YYYY-MM-DD (defaults: last 7 days incl. today). */
   @Get('summary')
-  @Roles('viewer')
+  @Perm('velocity', 'overview')
   summary(@Query('from') from?: string, @Query('to') to?: string) {
     const end = isIsoDate(to) ? to : istToday();
     const start = isIsoDate(from) ? from : addDays(end, -6);

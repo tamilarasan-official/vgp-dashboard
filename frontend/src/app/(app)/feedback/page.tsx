@@ -7,7 +7,8 @@ export default function FeedbackPage() {
       path="/feedback"
       title="Customer Feedback"
       subtitle="Thought Metrics survey reports, uploaded by the VGP team"
-      uploaderRole="feedback_uploader"
+      uploadPerm="feedback.upload"
+      viewPerm="feedback.view"
       reportTypes={[
         { value: 'survey_responses', label: 'Survey responses' },
         { value: 'nps_summary', label: 'NPS / summary report' },

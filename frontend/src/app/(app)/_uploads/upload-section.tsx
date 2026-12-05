@@ -1,4 +1,5 @@
-import { apiGet, fmtDate, fmtDateTime, fmtInt, getMe } from '@/lib/api';
+import { requirePerm } from '@/lib/guard';
+import { apiGet, fmtDate, fmtDateTime, fmtInt, can } from '@/lib/api';
 import { deleteUpload } from './actions';
 import { UploadForm } from './upload-form';
 
@@ -23,7 +24,8 @@ type Props = {
   path: string;
   title: string;
   subtitle: string;
-  uploaderRole: string;
+  uploadPerm: string;
+  viewPerm: string;
   reportTypes: { value: string; label: string }[];
   companies: string[];
   hint: string;
@@ -34,13 +36,14 @@ const fmtCell = (c: Cell) => (c == null ? '' : typeof c === 'number' ? c.toLocal
 const size = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
 export async function UploadSection(p: Props) {
-  const [me, latest, history] = await Promise.all([getMe(), apiGet<Latest[]>(`/uploads/${p.source}/latest`), apiGet<Row[]>(`/uploads/${p.source}`)]);
-  const canUpload = me?.role === 'admin' || me?.role === p.uploaderRole;
+  const me = await requirePerm(p.viewPerm, p.uploadPerm);
+  const [latest, history] = await Promise.all([apiGet<Latest[]>(`/uploads/${p.source}/latest`), apiGet<Row[]>(`/uploads/${p.source}`)]);
+  const canUpload = can(me, p.uploadPerm);
   const label = (t: string) => p.reportTypes.find((r) => r.value === t)?.label ?? t;
   const last = history?.[0];
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
+    <main className="space-y-6 p-4 lg:p-0">
       <div>
         <h1 className="text-2xl font-semibold">{p.title}</h1>
         <p className="text-sm text-muted">
@@ -54,7 +57,7 @@ export async function UploadSection(p: Props) {
         <p className="rounded-xl border border-dashed border-line bg-card p-8 text-center text-sm text-muted">{p.emptyText}</p>
       ) : (
         latest.map((u) => (
-          <section key={u.id} className="overflow-hidden rounded-xl border border-line bg-card">
+          <section key={u.id} className="overflow-hidden rounded-2xl border border-line bg-card">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line p-4">
               <div>
                 <h2 className="font-semibold">
@@ -96,7 +99,7 @@ export async function UploadSection(p: Props) {
       )}
 
       {!!history?.length && (
-        <section className="overflow-x-auto rounded-xl border border-line bg-card">
+        <section className="overflow-x-auto rounded-2xl border border-line bg-card">
           <h2 className="border-b border-line p-4 font-semibold">Upload history</h2>
           <table className="w-full text-sm">
             <thead className="bg-subtle text-left text-xs text-muted">
@@ -120,7 +123,7 @@ export async function UploadSection(p: Props) {
                   <td className="p-3 text-right tabular-nums">{h.rowCount ? fmtInt(h.rowCount) : '–'}</td>
                   <td className="p-3">{h.uploadedBy.name}</td>
                   <td className="p-3 text-right">
-                    {me?.role === 'admin' && (
+                    {can(me, 'settings') && (
                       <form action={deleteUpload}>
                         <input type="hidden" name="id" value={h.id} />
                         <input type="hidden" name="path" value={p.path} />

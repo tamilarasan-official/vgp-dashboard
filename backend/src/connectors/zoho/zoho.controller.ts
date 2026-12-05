@@ -1,4 +1,4 @@
-import { Public, Roles } from '../../auth/auth.util';
+import { Perm, Public } from '../../auth/auth.util';
 import { BadRequestException, Body, Controller, Get, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AdminKeyGuard } from '../../common/admin-key.guard';
 import { addDays, istToday, isIsoDate } from '../../common/ist-date';
@@ -15,7 +15,7 @@ export class ZohoController {
 
   /** GET /api/zoho/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&property=ALL|WW|IR|FLY|UNASSIGNED (default last 7 days). */
   @Get('summary')
-  @Roles('viewer')
+  @Perm('crm', 'overview')
   summary(@Query('from') from?: string, @Query('to') to?: string, @Query('property') property?: string) {
     const end = isIsoDate(to) ? to : istToday();
     const start = isIsoDate(from) ? from : addDays(end, -6);
@@ -34,7 +34,7 @@ export class ZohoController {
 
   /** GET /api/zoho/lines - VGP phone line -> property mapping. */
   @Get('lines')
-  @Roles('viewer')
+  @Perm('crm', 'settings')
   lines() {
     return this.query.lines();
   }

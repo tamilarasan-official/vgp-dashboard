@@ -1,4 +1,4 @@
-import { Public, Roles } from '../../auth/auth.util';
+import { Perm, Public } from '../../auth/auth.util';
 import { BadRequestException, Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AgentTokenGuard } from '../../common/agent-token.guard';
 import { addDays, istToday, isIsoDate } from '../../common/ist-date';
@@ -47,14 +47,14 @@ export class TallyController {
   constructor(private readonly query: TallyQueryService) {}
 
   @Get('companies')
-  @Roles('viewer')
+  @Perm('tally.view', 'overview')
   companies() {
     return this.query.companies();
   }
 
   /** GET /api/tally/summary?from&to&company (default: current financial year to today, all companies) */
   @Get('summary')
-  @Roles('viewer')
+  @Perm('tally.view', 'overview')
   summary(@Query('from') from?: string, @Query('to') to?: string, @Query('company') company?: string) {
     const end = isIsoDate(to) ? to : istToday();
     const y = Number(end.slice(0, 4));
@@ -66,7 +66,7 @@ export class TallyController {
 
   /** Convenience: last N days. */
   @Get('summary/recent')
-  @Roles('viewer')
+  @Perm('tally.view', 'overview')
   recent(@Query('days') days?: string) {
     const end = istToday();
     return this.query.summary(addDays(end, -Math.max(0, Number(days ?? 7) - 1)), end);
