@@ -12,7 +12,7 @@ const MENU: { title: string; items: { href: string; label: string; icon: IconNam
       { href: '/tickets', label: 'Tickets & Rides', icon: 'ticket', perm: 'tickets' },
       { href: '/velocity', label: 'Velocity Arcade', icon: 'arcade', perm: 'velocity', tag: 'FunSquare' },
       { href: '/fnb', label: 'Food & Beverage', icon: 'food', perm: 'fnb', tag: 'Petpooja' },
-      { href: '/retail', label: 'Retail', icon: 'bag', perm: 'retail', pending: true },
+      { href: '/retail', label: 'Retail', icon: 'bag', perm: 'retail' },
       { href: '/tally', label: 'Accounts', icon: 'ledger', perm: 'tally.view|tally.upload', tag: 'Tally' },
     ],
   },

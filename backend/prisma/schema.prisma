@@ -577,3 +577,28 @@ model SemnoxSale {
   @@index([businessDate])
   @@map("semnox_sale")
 }
+
+// ---------------------------------------------------------------------------
+// Petpooja Retail (Petpooja Invoice: Souvenir Shop, Dress Shop, Carnival Games).
+// One row per invoice from the Sales Register. No customer or salesperson details.
+// ---------------------------------------------------------------------------
+
+model RetailInvoice {
+  invoiceId    BigInt   @id @map("invoice_id")
+  orgId        BigInt   @map("org_id")
+  shop         String
+  propertyCode String   @default("WW") @map("property_code")
+  businessDate DateTime @map("business_date") @db.Date
+  voucherNo    String?  @map("voucher_no")
+  taxable      Decimal  @default(0) @db.Decimal(14, 2)
+  tax          Decimal  @default(0) @db.Decimal(14, 2)
+  discount     Decimal  @default(0) @db.Decimal(14, 2)
+  total        Decimal  @default(0) @db.Decimal(14, 2)
+  paymentMode  String?  @map("payment_mode")
+  status       String?
+  syncedAt     DateTime @default(now()) @map("synced_at")
+
+  @@index([businessDate])
+  @@index([orgId, businessDate])
+  @@map("retail_invoice")
+}
