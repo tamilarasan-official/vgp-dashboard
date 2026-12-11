@@ -41,6 +41,10 @@ export class AssistantController {
       }
       if (e instanceof Anthropic.APIError) {
         this.logger.error(`Anthropic API error ${e.status}: ${e.message}`);
+        if (/credit balance/i.test(e.message)) throw new ServiceUnavailableException('The AI credit has run out. Please add credit in the Anthropic console.');
+        if (e.status === 403) throw new ServiceUnavailableException('The assistant is not allowed to use this AI model (check the Anthropic account / ANTHROPIC_MODEL).');
+        if (e.status === 404) throw new ServiceUnavailableException('The AI model name is not valid (check ANTHROPIC_MODEL).');
+        if (e.status === 529 || e.status === 503) throw new ServiceUnavailableException('The AI service is overloaded right now. Please try again in a minute.');
         throw new ServiceUnavailableException('The assistant could not answer right now. Please try again.');
       }
       this.logger.error(`Assistant failed: ${(e as Error).message}`);

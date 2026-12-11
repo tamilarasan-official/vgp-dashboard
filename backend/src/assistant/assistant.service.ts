@@ -30,7 +30,7 @@ const RANGE_PROPS = {
   to: { type: 'string', description: 'End date YYYY-MM-DD (IST business date), inclusive.' },
 } as const;
 
-type ToolDef = { perm: string[]; tool: Anthropic.Beta.BetaTool };
+type ToolDef = { perm: string[]; tool: Anthropic.Tool };
 
 const TOOLS: ToolDef[] = [
   {
@@ -167,7 +167,7 @@ export class AssistantService {
     const today = istToday();
     const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
     // Previous turns as plain text (last 6), then the new question with today's date.
-    const messages: Anthropic.Beta.BetaMessageParam[] = history
+    const messages: Anthropic.MessageParam[] = history
       .filter((h) => (h.role === 'user' || h.role === 'assistant') && typeof h.text === 'string' && h.text.trim())
       .slice(-6)
       .map((h) => ({ role: h.role, content: h.text.slice(0, 4000) }));
@@ -178,15 +178,13 @@ export class AssistantService {
     const tools = allowed.map((t) => t.tool);
     const used: string[] = [];
     for (let step = 0; step < MAX_STEPS; step++) {
-      const res = await this.api().beta.messages.create({
+      const res = await this.api().messages.create({
         model: MODEL,
         max_tokens: 8000,
         system: SYSTEM,
         tools,
         cache_control: { type: 'ephemeral' },
         output_config: { effort: 'medium' },
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
         messages,
       });
 
@@ -195,10 +193,10 @@ export class AssistantService {
         messages.push({ role: 'assistant', content: res.content });
         continue;
       }
-      const calls = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
+      const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
       if (res.stop_reason !== 'tool_use' || !calls.length) {
         const text = res.content
-          .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
           .map((b) => b.text)
           .join('\n')
           .trim();
@@ -206,7 +204,7 @@ export class AssistantService {
       }
 
       messages.push({ role: 'assistant', content: res.content });
-      const results: Anthropic.Beta.BetaToolResultBlockParam[] = await Promise.all(
+      const results: Anthropic.ToolResultBlockParam[] = await Promise.all(
         calls.map(async (c) => {
           used.push(c.name);
           try {
