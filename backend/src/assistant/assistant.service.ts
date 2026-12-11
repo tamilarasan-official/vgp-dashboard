@@ -44,9 +44,9 @@ const TOOLS: ToolDef[] = [
         properties: {
           ...RANGE_PROPS,
           property: {
-            type: ['string', 'null'],
-            enum: ['WW', 'IR', 'VEL', 'FLY', 'OUT', null],
-            description: 'WW=Wonder World, IR=Ice Rink, VEL=Velocity, FLY=Fly Dining, OUT=roadside outlets outside VGP. null = all properties.',
+            type: 'string',
+            enum: ['ALL', 'WW', 'IR', 'VEL', 'FLY', 'OUT'],
+            description: 'WW=Wonder World, IR=Ice Rink, VEL=Velocity, FLY=Fly Dining, OUT=roadside outlets outside VGP. ALL = all properties.',
           },
         },
         required: ['from', 'to', 'property'],
@@ -64,7 +64,7 @@ const TOOLS: ToolDef[] = [
         type: 'object',
         properties: {
           ...RANGE_PROPS,
-          property: { type: ['string', 'null'], enum: ['WW', 'IR', 'VEL', 'FLY', 'OUT', null], description: 'Property filter or null for all.' },
+          property: { type: 'string', enum: ['ALL', 'WW', 'IR', 'VEL', 'FLY', 'OUT'], description: 'Property filter, or ALL for all properties.' },
         },
         required: ['from', 'to', 'property'],
         additionalProperties: false,
@@ -90,7 +90,7 @@ const TOOLS: ToolDef[] = [
         type: 'object',
         properties: {
           ...RANGE_PROPS,
-          property: { type: ['string', 'null'], enum: ['WW', 'IR', 'FLY', null], description: 'WW, IR, FLY or null for all.' },
+          property: { type: 'string', enum: ['ALL', 'WW', 'IR', 'FLY'], description: 'WW, IR, FLY, or ALL for all properties.' },
         },
         required: ['from', 'to', 'property'],
         additionalProperties: false,
@@ -107,7 +107,7 @@ const TOOLS: ToolDef[] = [
         type: 'object',
         properties: {
           ...RANGE_PROPS,
-          area: { type: ['string', 'null'], enum: ['WW', 'IR', 'FLY', 'VEL', 'COMMON', null], description: 'Area filter or null for all.' },
+          area: { type: 'string', enum: ['ALL', 'WW', 'IR', 'FLY', 'VEL', 'COMMON'], description: 'Area filter, or ALL for all areas.' },
         },
         required: ['from', 'to', 'area'],
         additionalProperties: false,
@@ -230,7 +230,7 @@ export class AssistantService {
     if (!isIsoDate(from) || !isIsoDate(to)) throw new Error('from/to must be YYYY-MM-DD');
     if (from > to) throw new Error('from must be on or before to');
     if (from < addDays(to, -MAX_DAYS)) throw new Error(`Range too long (max ${MAX_DAYS} days)`);
-    const prop = typeof input.property === 'string' ? input.property : undefined;
+    const prop = typeof input.property === 'string' && input.property !== 'ALL' ? input.property : undefined;
 
     switch (name) {
       case 'revenue_summary': {
