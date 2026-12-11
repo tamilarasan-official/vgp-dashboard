@@ -9,5 +9,6 @@ import { ZohoSyncService } from './zoho.sync.service';
   imports: [SyncModule],
   controllers: [ZohoController],
   providers: [ZohoClient, ZohoSyncService, ZohoQueryService],
+  exports: [ZohoQueryService],
 })
 export class ZohoModule {}

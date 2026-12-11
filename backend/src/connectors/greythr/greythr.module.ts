@@ -9,5 +9,6 @@ import { GreythrSyncService } from './greythr.sync.service';
   imports: [SyncModule],
   controllers: [GreythrController],
   providers: [GreythrClient, GreythrSyncService, GreythrQueryService],
+  exports: [GreythrQueryService],
 })
 export class GreythrModule {}

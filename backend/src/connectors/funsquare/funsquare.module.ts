@@ -9,5 +9,6 @@ import { FunsquareSyncService } from './funsquare.sync.service';
   imports: [SyncModule],
   controllers: [FunsquareController],
   providers: [FunsquareClient, FunsquareSyncService, FunsquareQueryService],
+  exports: [FunsquareQueryService],
 })
 export class FunsquareModule {}

@@ -9,5 +9,6 @@ import { PetpoojaSyncService } from './petpooja.sync.service';
   imports: [SyncModule],
   controllers: [PetpoojaController],
   providers: [PetpoojaClient, PetpoojaSyncService, PetpoojaQueryService],
+  exports: [PetpoojaQueryService],
 })
 export class PetpoojaModule {}

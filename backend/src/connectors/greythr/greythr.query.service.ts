@@ -24,12 +24,12 @@ const ATT = Prisma.sql`
          WHEN a.shift_name ~* 'velocity' THEN 'VEL'
          WHEN a.shift_name ~* 'park' THEN 'WW'
          ELSE 'COMMON' END AS grp,
-    (CASE WHEN a.session1 = 'P' THEN 0.5 ELSE 0 END + CASE WHEN a.session2 = 'P' THEN 0.5 ELSE 0 END) AS present,
+    (CASE WHEN a.session1 IN ('P','WFH') THEN 0.5 ELSE 0 END + CASE WHEN a.session2 IN ('P','WFH') THEN 0.5 ELSE 0 END) AS present, -- WFH = worked from home
     (CASE WHEN a.session1 = 'A' THEN 0.5 ELSE 0 END + CASE WHEN a.session2 = 'A' THEN 0.5 ELSE 0 END) AS absent,
     (CASE WHEN a.session1 IN ('WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END
      + CASE WHEN a.session2 IN ('WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END) AS off,
-    (CASE WHEN a.session1 IS NOT NULL AND a.session1 NOT IN ('P','A','WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END
-     + CASE WHEN a.session2 IS NOT NULL AND a.session2 NOT IN ('P','A','WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END) AS leave,
+    (CASE WHEN a.session1 IS NOT NULL AND a.session1 NOT IN ('P','WFH','A','WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END
+     + CASE WHEN a.session2 IS NOT NULL AND a.session2 NOT IN ('P','WFH','A','WOFF','OFF','H','HOL','PH') THEN 0.5 ELSE 0 END) AS leave,
     (a.session1 IS NULL AND a.session2 IS NULL) AS unmarked
   FROM hr_attendance_day a
   JOIN hr_employee e ON e.id = a.employee_id

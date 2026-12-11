@@ -1,3 +1,4 @@
+import { AssistantModule } from './assistant/assistant.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -13,7 +14,7 @@ import { PetpoojaModule } from './connectors/petpooja/petpooja.module';
 import { AdminModule } from './admin/admin.module';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), ScheduleModule.forRoot(), PrismaModule, FunsquareModule, TallyModule, ZohoModule, GreythrModule, AuthModule, UploadsModule, PetpoojaModule, AdminModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), ScheduleModule.forRoot(), PrismaModule, FunsquareModule, TallyModule, ZohoModule, GreythrModule, AuthModule, UploadsModule, PetpoojaModule, AdminModule, AssistantModule],
   controllers: [HealthController],
 })
 export class AppModule {}

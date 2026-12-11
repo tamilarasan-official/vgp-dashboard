@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
 import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
+import { AssistantChat } from './_assistant/assistant-chat';
 import { ArrowUpRight, Awaiting, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
 
 type Fs = { lastSyncedAt: string | null; kpis: { grandTotal: number; gamePlays: number; cardsIssued: number }; daily: { date: string; grandTotal: number }[] };
@@ -65,7 +66,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const chartFrom = days < 14 ? addDays(r.to, -13) : r.from;
   const calMonth = /^\d{4}-\d{2}$/.test(sp.cal ?? '') && `${sp.cal}-01` <= today ? sp.cal! : r.to.slice(0, 7);
 
-  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health] = await Promise.all([
+  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant] = await Promise.all([
     apiGet<Fs>(`/funsquare/summary?from=${r.from}&to=${r.to}`),
     apiGet<Fs>(`/funsquare/summary?from=${prevFrom}&to=${prevTo}`),
     apiGet<Zoho>(`/zoho/summary?from=${r.from}&to=${r.to}`),
@@ -77,6 +78,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     apiGet<UploadRow[]>('/uploads/tally'),
     apiGet<UploadRow[]>('/uploads/thoughtmetrics'),
     apiGet<Health>('/health'),
+    apiGet<{ enabled: boolean }>('/assistant/status'),
   ]);
 
   const vel = fs?.kpis.grandTotal ?? 0;
@@ -247,17 +249,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <Tile label="Missed calls" value={fmtInt(z?.kpis.missed ?? 0)} chip={pct(missedRate)} chipCls={missedRate >= 0.3 ? 'bg-rose-500 text-[#2a0410]' : 'bg-amber-400 text-[#2a1a00]'} />
             <Tile label="New leads" value={fmtInt(z?.kpis.leads ?? 0)} chip={leadsChange == null ? undefined : `${leadsChange >= 0 ? '▲' : '▼'} ${Math.abs(leadsChange * 100).toFixed(0)}%`} chipCls={leadsChange != null && leadsChange < 0 ? 'bg-rose-500 text-[#2a0410]' : 'bg-emerald-500 text-[#03230f]'} />
           </div>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            {[
-              ['/fnb', 'F&B detail'],
-              ['/velocity', 'Velocity detail'],
-              ['/hr', 'Attendance'],
-            ].map(([h, l]) => (
-              <Link key={h} href={h} className="rounded-full border border-line px-3 py-1.5 text-muted hover:text-foreground">
-                {l} →
-              </Link>
-            ))}
-          </div>
+          <AssistantChat enabled={!!assistant?.enabled} />
         </Card>
 
         <Card title="Revenue mix" right={<span className="rounded-full bg-foreground px-3 py-1.5 text-xs font-semibold text-background">{r.label}</span>}>
