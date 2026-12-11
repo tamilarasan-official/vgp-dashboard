@@ -553,3 +553,27 @@ model PpOrderPayment {
   @@index([orderPk])
   @@map("pp_order_payment")
 }
+
+// ---------------------------------------------------------------------------
+// Semnox / Tixera (tickets, entry, rides) - downloaded hourly from the Tixera
+// web-reports portal ("BillWise Summary Report - Transaction level").
+// One row per bill and major product group. No customer or cashier details.
+// ---------------------------------------------------------------------------
+
+model SemnoxSale {
+  propertyCode String   @map("property_code") // WW | IR
+  trxId        String   @map("trx_id")
+  majorGroup   String   @map("major_group") // Entry Package, Socks, ...
+  trxAt        DateTime @map("trx_at") @db.Timestamptz(3)
+  businessDate DateTime @map("business_date") @db.Date
+  pos          String?
+  gross        Decimal  @db.Decimal(14, 2) // before tax
+  discount     Decimal  @default(0) @db.Decimal(14, 2)
+  net          Decimal  @default(0) @db.Decimal(14, 2) // taxable + tax-exempt + zero-tax net
+  tax          Decimal  @default(0) @db.Decimal(14, 2)
+  syncedAt     DateTime @default(now()) @map("synced_at")
+
+  @@id([propertyCode, trxId, majorGroup])
+  @@index([businessDate])
+  @@map("semnox_sale")
+}

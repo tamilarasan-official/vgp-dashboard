@@ -12,9 +12,10 @@ import { AuthModule } from './auth/auth.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { PetpoojaModule } from './connectors/petpooja/petpooja.module';
 import { AdminModule } from './admin/admin.module';
+import { SemnoxModule } from './connectors/semnox/semnox.module';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), ScheduleModule.forRoot(), PrismaModule, FunsquareModule, TallyModule, ZohoModule, GreythrModule, AuthModule, UploadsModule, PetpoojaModule, AdminModule, AssistantModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), ScheduleModule.forRoot(), PrismaModule, FunsquareModule, TallyModule, ZohoModule, GreythrModule, AuthModule, UploadsModule, PetpoojaModule, AdminModule, AssistantModule, SemnoxModule],
   controllers: [HealthController],
 })
 export class AppModule {}

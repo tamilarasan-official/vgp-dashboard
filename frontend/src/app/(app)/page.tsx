@@ -30,6 +30,7 @@ type Fnb = {
   byPayment: Mix[];
   byOrderType: Mix[];
 };
+type Sem = { lastSyncedAt: string | null; kpis: { sales: number; bills: number }; previous: { sales: number }; daily: { date: string; sales: number }[]; byProperty: { code: string; sales: number }[] };
 type UploadRow = { uploadedAt: string; fileName: string; uploadedBy: { name: string } };
 type Health = { sources: { code: string; name: string; status: string }[] };
 
@@ -43,7 +44,7 @@ const PROPS = [
 const PROP_NAME: Record<string, string> = { WW: 'Wonder World', IR: 'Ice Rink', VEL: 'Velocity', FLY: 'Fly Dining', OUT: 'Roadside', UNASSIGNED: 'Not mapped' };
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const STATUS: Record<string, [string, string]> = { live: ['Live', '#3ecf8e'], access_confirmed: ['Upload', '#a78bfa'], pending: ['Awaiting', '#f97316'] };
-const SOURCE_SYNC: Record<string, string> = { funsquare: 'Velocity · every 15 min', petpooja: 'F&B outlets · every 30 min', zoho: 'Leads & calls · every 15 min', greythr: 'Attendance · hourly', tally: 'Accounts · Excel upload', thoughtmetrics: 'Feedback · upload', semnox: 'Tickets & rides', petpooja_retail: 'Retail outlets', gbp: 'Google reviews' };
+const SOURCE_SYNC: Record<string, string> = { funsquare: 'Velocity · every 15 min', petpooja: 'F&B outlets · every 30 min', zoho: 'Leads & calls · every 15 min', greythr: 'Attendance · hourly', tally: 'Accounts · Excel upload', thoughtmetrics: 'Feedback · upload', semnox: 'Tickets · hourly', petpooja_retail: 'Retail outlets', gbp: 'Google reviews' };
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; cal?: string }> }) {
   const me = await getMe();
@@ -66,7 +67,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const chartFrom = days < 14 ? addDays(r.to, -13) : r.from;
   const calMonth = /^\d{4}-\d{2}$/.test(sp.cal ?? '') && `${sp.cal}-01` <= today ? sp.cal! : r.to.slice(0, 7);
 
-  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant] = await Promise.all([
+  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant, sem, semChart] = await Promise.all([
     apiGet<Fs>(`/funsquare/summary?from=${r.from}&to=${r.to}`),
     apiGet<Fs>(`/funsquare/summary?from=${prevFrom}&to=${prevTo}`),
     apiGet<Zoho>(`/zoho/summary?from=${r.from}&to=${r.to}`),
@@ -79,25 +80,29 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     apiGet<UploadRow[]>('/uploads/thoughtmetrics'),
     apiGet<Health>('/health'),
     apiGet<{ enabled: boolean }>('/assistant/status'),
+    apiGet<Sem>(`/semnox/summary?from=${r.from}&to=${r.to}`),
+    chartFrom === r.from ? null : apiGet<Sem>(`/semnox/summary?from=${chartFrom}&to=${r.to}`),
   ]);
 
   const vel = fs?.kpis.grandTotal ?? 0;
   const velPrev = fsPrev?.kpis.grandTotal ?? 0;
   const fnbSales = fnb?.kpis.sales ?? 0;
-  const total = vel + fnbSales;
-  const totalPrev = velPrev + (fnb?.previous.sales ?? 0);
+  const tix = sem?.kpis.sales ?? 0;
+  const total = vel + fnbSales + tix;
+  const totalPrev = velPrev + (fnb?.previous.sales ?? 0) + (sem?.previous.sales ?? 0);
 
-  // daily revenue for the chart (Velocity + F&B, F&B shown as the lower part of each bar)
+  // daily revenue for the chart (Velocity + F&B + Tickets, F&B shown as the lower part of each bar)
   const cFs = fsChart ?? fs;
   const cFnb = fnbChart ?? fnb;
-  const chart: { date: string; vel: number; fnb: number }[] = [];
+  const cSem = semChart ?? sem;
+  const chart: { date: string; vel: number; fnb: number; tix: number }[] = [];
   for (let d = chartFrom; d <= r.to; d = addDays(d, 1)) {
-    chart.push({ date: d, vel: cFs?.daily.find((x) => x.date === d)?.grandTotal ?? 0, fnb: cFnb?.daily.find((x) => x.date === d)?.sales ?? 0 });
+    chart.push({ date: d, vel: cFs?.daily.find((x) => x.date === d)?.grandTotal ?? 0, fnb: cFnb?.daily.find((x) => x.date === d)?.sales ?? 0, tix: cSem?.daily.find((x) => x.date === d)?.sales ?? 0 });
   }
   const lastDay = chart[chart.length - 1];
   const prevDay = chart[chart.length - 2];
-  const lastTotal = lastDay ? lastDay.vel + lastDay.fnb : 0;
-  const prevDayTotal = prevDay ? prevDay.vel + prevDay.fnb : 0;
+  const lastTotal = lastDay ? lastDay.vel + lastDay.fnb + lastDay.tix : 0;
+  const prevDayTotal = prevDay ? prevDay.vel + prevDay.fnb + prevDay.tix : 0;
 
   const conv = z && z.kpis.leads ? z.kpis.ticketPurchased / z.kpis.leads : 0;
   const leadsChange = pctChange(z?.kpis.leads ?? 0, zPrev?.kpis.leads ?? 0);
@@ -105,12 +110,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const unassignedFnb = fnbByProp.get('UNASSIGNED') ?? 0;
   const sources = health?.sources ?? [];
   const live = sources.filter((s) => s.status === 'live').length;
-  const lastSync: Record<string, string | null | undefined> = { funsquare: fs?.lastSyncedAt, petpooja: fnb?.lastSyncedAt, zoho: z?.lastSyncedAt, greythr: hr?.lastSyncedAt };
+  const lastSync: Record<string, string | null | undefined> = { semnox: sem?.lastSyncedAt, funsquare: fs?.lastSyncedAt, petpooja: fnb?.lastSyncedAt, zoho: z?.lastSyncedAt, greythr: hr?.lastSyncedAt };
   const sourceRows = [...sources].sort((a, b) => ['live', 'access_confirmed', 'pending'].indexOf(a.status) - ['live', 'access_confirmed', 'pending'].indexOf(b.status));
 
   // plain-language summary built from the numbers
-  const velShare = total ? vel / total : 0;
-  const leader = velShare >= 0.5 ? `Velocity Arcade (${Math.round(velShare * 100)}%)` : `Food & Beverage (${Math.round((1 - velShare) * 100)}%)`;
+  const [leadName, leadValue] = ([['Velocity Arcade', vel], ['Food & Beverage', fnbSales], ['Tickets & Rides', tix]] as [string, number][]).sort((a, b) => b[1] - a[1])[0];
+  const leader = `${leadName} (${total ? Math.round((leadValue / total) * 100) : 0}%)`;
   const avgChange = pctChange(fnb?.kpis.avgBill ?? 0, fnb?.previous.avgBill ?? 0);
   const billChange = pctChange(fnb?.kpis.bills ?? 0, fnb?.previous.bills ?? 0);
   const totalChange = pctChange(total, totalPrev);
@@ -135,7 +140,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       <div className="grid gap-4 xl:grid-cols-[1fr_350px]">
         <Card
           title="Revenue"
-          sources={['funsquare', 'petpooja']}
+          sources={['funsquare', 'petpooja', 'semnox']}
           right={<RangeTabs ranges={RANGES} current={r.key} base="/" />}
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -155,14 +160,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-orange-500/70 bg-orange-500/30" /> Food &amp; Beverage {fmtINRShort(fnbSales)}
             </span>
             <span className="flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-line" /> Tickets (Semnox) – awaiting
+              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-line" /> Tickets (Semnox) {fmtINRShort(tix)}
             </span>
           </div>
           <div className="mt-4">
             <BarChart
               height={210}
               format={fmtINRShort}
-              data={chart.map((d) => ({ label: d.date === today ? 'Today' : fmtDay(d.date).replace(/ \w+$/, (m) => (d.date.endsWith('-01') || d === chart[0] ? m : '')), value: d.vel + d.fnb, part: d.fnb, title: `${fmtDay(d.date)} · Velocity ${fmtINRShort(d.vel)} · F&B ${fmtINRShort(d.fnb)}` }))}
+              data={chart.map((d) => ({ label: d.date === today ? 'Today' : fmtDay(d.date).replace(/ \w+$/, (m) => (d.date.endsWith('-01') || d === chart[0] ? m : '')), value: d.vel + d.fnb + d.tix, part: d.fnb, title: `${fmtDay(d.date)} · Velocity ${fmtINRShort(d.vel)} · F&B ${fmtINRShort(d.fnb)} · Tickets ${fmtINRShort(d.tix)}` }))}
             />
           </div>
         </Card>
@@ -260,7 +265,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             items={[
               { label: 'Velocity Arcade', value: vel },
               ...fnbMix,
-              { label: 'Tickets & Rides · Retail', value: 0, pending: 'Semnox / Retail – awaiting access' },
+              ...(sem?.byProperty ?? []).filter((x) => x.sales > 0).map((x) => ({ label: `Tickets · ${PROP_NAME[x.code] ?? x.code}`, value: x.sales })),
+              { label: 'Retail', value: 0, pending: 'Petpooja Retail – awaiting access' },
             ]}
           />
           <div className="mt-4 flex gap-2.5 rounded-2xl border border-line bg-subtle px-4 py-3 text-[12.5px] leading-relaxed text-muted">
@@ -268,7 +274,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               <circle cx="12" cy="12" r="9" />
               <path d="M12 8v5M12 16h.01" />
             </svg>
-            Ticket sales (Semnox) and Retail are not connected yet – their share appears here once access is ready.
+            Tickets include Ice Rink (Semnox). Wonder World tickets and Retail appear here once their access is ready.
           </div>
         </Card>
 
@@ -364,14 +370,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               </thead>
               <tbody>
                 {PROPS.map((p) => {
-                  const rev = (p.code === 'VEL' ? vel : 0) + (fnbByProp.get(p.code) ?? 0);
+                  const rev = (p.code === 'VEL' ? vel : 0) + (fnbByProp.get(p.code) ?? 0) + (sem?.byProperty.find((x) => x.code === p.code)?.sales ?? 0);
                   const zp = z?.byProperty.find((x) => x.code === p.code);
                   const mr = zp && zp.inbound + zp.missed ? zp.missed / (zp.inbound + zp.missed) : null;
                   const g = hr?.byGroup.find((x) => x.code === p.code);
                   return (
                     <tr key={p.code} className="border-t border-line">
                       <td className="py-2.5 pr-2">{p.name}</td>
-                      <td className="text-right tabular-nums">{rev ? fmtINRShort(rev) : <span className="text-muted">{p.code === 'IR' || p.code === 'FLY' ? 'soon' : '–'}</span>}</td>
+                      <td className="text-right tabular-nums">{rev ? fmtINRShort(rev) : <span className="text-muted">{p.code === 'FLY' ? 'soon' : '–'}</span>}</td>
                       <td className="text-right tabular-nums">{zp?.leads ? fmtInt(zp.leads) : <span className="text-muted">–</span>}</td>
                       <td className="text-right tabular-nums">{mr == null ? <span className="text-muted">–</span> : <span className={mr >= 0.3 ? 'text-rose-500' : mr >= 0.2 ? 'text-amber-500' : 'text-emerald-500'}>{pct(mr)}</span>}</td>
                       <td className="pl-3">
@@ -393,7 +399,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </table>
           </div>
           <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
-            Revenue = Velocity (FunSquare) + F&amp;B outlets mapped to the property.
+            Revenue = Velocity (FunSquare) + F&amp;B outlets mapped to the property + tickets (Semnox).
             {unassignedFnb > 0 && (
               <>
                 {' '}
@@ -462,14 +468,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </div>
 
       {/* ROW 5: sources not connected yet */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Awaiting title="Tickets & Rides" source="semnox" reason="Connects when Semnox payment and API access are completed." params={['Tickets sold by product', 'Footfall by hour', 'Rides played, card recharges', 'Revenue by counter and payment mode']} />
+      <div className="grid gap-4 md:grid-cols-2">
         <Awaiting title="Retail" source="retail" reason="Waiting for Petpooja Retail API access." params={['Retail sales by outlet', 'Top items and categories', 'Returns, stock and low-stock items']} />
-        <Awaiting title="Google Reviews" source="gbp" reason="API application submitted 5 Dec (case 5-0830000042591)." params={['Rating and new reviews per property', 'Unanswered reviews', 'Profile views, calls, directions']} />
+        <Awaiting title="Google Reviews" source="gbp" reason="API access approved – connection being set up." params={['Rating and new reviews per property', 'Unanswered reviews', 'Profile views, calls, directions']} />
       </div>
 
       <p className="pb-2 text-center text-[11.5px] text-muted">
-        Updated: Velocity {fmtDateTime(fs?.lastSyncedAt ?? null)} · F&amp;B {fmtDateTime(fnb?.lastSyncedAt ?? null)} · Zoho {fmtDateTime(z?.lastSyncedAt ?? null)} · greytHR {fmtDateTime(hr?.lastSyncedAt ?? null)} · IST
+        Updated: Velocity {fmtDateTime(fs?.lastSyncedAt ?? null)} · Tickets {fmtDateTime(sem?.lastSyncedAt ?? null)} · F&amp;B {fmtDateTime(fnb?.lastSyncedAt ?? null)} · Zoho {fmtDateTime(z?.lastSyncedAt ?? null)} · greytHR {fmtDateTime(hr?.lastSyncedAt ?? null)} · IST
       </p>
     </main>
   );
