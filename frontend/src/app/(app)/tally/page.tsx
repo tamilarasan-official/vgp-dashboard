@@ -1,7 +1,7 @@
 import { UploadSection } from '../_uploads/upload-section';
 import { TALLY_COMPANIES, TallySummary } from './summary';
 
-export default async function TallyPage({ searchParams }: { searchParams: Promise<{ company?: string }> }) {
+export default async function TallyPage({ searchParams }: { searchParams: Promise<{ company?: string; range?: string }> }) {
   const sp = await searchParams;
   const company = TALLY_COMPANIES.find((c) => c.key && c.key === sp.company)?.key;
   return (
@@ -12,7 +12,7 @@ export default async function TallyPage({ searchParams }: { searchParams: Promis
       subtitle="Voucher registers exported from TallyPrime, uploaded by the accounts team"
       uploadPerm="tally.upload"
       viewPerm="tally.view"
-      top={<TallySummary company={company} />}
+      top={<TallySummary company={company} range={sp.range} />}
       reportTypes={[
         { value: 'register', label: 'Voucher Register (Sales, Purchase, Receipt, Payment, Contra, Journal, Notes)' },
         { value: 'daybook', label: 'Day Book' },

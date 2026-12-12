@@ -66,6 +66,8 @@ export class TallyRegisterService {
     const base = Prisma.sql`FROM tally_voucher_line l JOIN tally_voucher v ON v.id = l.voucher_id JOIN tally_company c ON c.id = v.company_id
       WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co}`;
 
+    const days = Math.round((t.getTime() - f.getTime()) / 86_400_000) + 1;
+    const bucket = days <= 62 ? Prisma.sql`to_char(v.date, 'YYYY-MM-DD')` : Prisma.sql`to_char(v.date, 'YYYY-MM')`;
     const [kpiRows, monthly, byCompany, topIncome, topPurchase, collection, coverage] = await Promise.all([
       this.prisma.$queryRaw<any[]>`
         SELECT
@@ -80,7 +82,7 @@ export class TallyRegisterService {
           COUNT(DISTINCT v.id) FILTER (WHERE v.voucher_type = 'Sales')::int AS sales_vouchers
         ${base}`,
       this.prisma.$queryRaw<any[]>`
-        SELECT to_char(v.date, 'YYYY-MM') AS month,
+        SELECT ${bucket} AS month,
           SUM(CASE WHEN v.voucher_type = 'Sales' AND l.amount > 0 AND NOT ${TAX} THEN l.amount WHEN v.voucher_type = 'Credit Note' AND l.amount < 0 AND NOT ${TAX} THEN l.amount ELSE 0 END) AS sales,
           SUM(CASE WHEN v.voucher_type = 'Purchase' AND l.amount < 0 AND NOT ${TAX} THEN -l.amount WHEN v.voucher_type = 'Debit Note' AND l.amount > 0 AND NOT ${TAX} THEN -l.amount ELSE 0 END) AS purchases,
           SUM(CASE WHEN v.voucher_type = 'Receipt' AND l.amount > 0 THEN l.amount ELSE 0 END) AS receipts,
@@ -121,6 +123,7 @@ export class TallyRegisterService {
         payments: n(k.payments),
         salesVouchers: Number(k.sales_vouchers ?? 0),
       },
+      bucket: days <= 62 ? 'day' : 'month',
       monthly: monthly.map((m) => ({ month: m.month, sales: n(m.sales), purchases: n(m.purchases), receipts: n(m.receipts), payments: n(m.payments) })),
       byCompany: byCompany.map((r) => ({ company: r.company, sales: n(r.sales), purchases: n(r.purchases) })),
       topIncome: topIncome.map((r) => ({ ledger: r.ledger, amount: n(r.amount) })),
