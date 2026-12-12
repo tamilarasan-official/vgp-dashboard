@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 export type NavItem = { href: string; label: string; icon: IconName; tag?: string; pending?: boolean };
@@ -27,6 +27,8 @@ const PATHS = {
   logout: 'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10',
   menu: 'M4 7h16M4 12h16M4 17h16',
   close: 'M6 6l12 12M18 6 6 18',
+  chevron: 'm6 9 6 6 6-6',
+  panel: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16',
 } as const;
 export type IconName = keyof typeof PATHS;
 
@@ -43,9 +45,15 @@ export function Logo({ className = 'w-14' }: { className?: string }) {
   return <Image src="/vgp-logo.png" alt="VGP Wonder World" width={300} height={200} priority className={`h-auto shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] ${className}`} />;
 }
 
-export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: string; role: string } }) {
+export function Sidebar({ groups, admin, user, expanded: initialExpanded }: { groups: NavGroup[]; admin: NavItem[]; user: { name: string; role: string }; expanded: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded);
+  const toggle = () => {
+    const next = !expanded;
+    setExpanded(next);
+    document.cookie = `vgp_sidebar=${next ? 'open' : 'closed'}; path=/; max-age=31536000; samesite=lax`;
+  };
   const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
 
   return (
@@ -85,6 +93,18 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: st
             <div className="border-t border-line pt-4 text-sm">
               <div className="px-3 font-semibold">{user.name}</div>
               <div className="px-3 text-xs text-muted">{user.role}</div>
+              {admin.length > 0 && (
+                <ul className="mt-3 space-y-1">
+                  {admin.map((i) => (
+                    <li key={i.href}>
+                      <Link href={i.href} onClick={() => setOpen(false)} className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${active(i.href) ? 'bg-foreground font-semibold text-background' : 'hover:bg-subtle'}`}>
+                        <Icon name={i.icon} />
+                        {i.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="mt-3 px-3">
                 <ThemeToggle />
               </div>
@@ -96,38 +116,119 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: { name: st
         </div>
       )}
 
-      {/* desktop icon rail */}
-      <aside className="surface sticky top-4 hidden h-[calc(100vh-2rem)] w-[76px] shrink-0 flex-col items-center rounded-[30px] border border-line py-4 lg:flex">
-        <Link href="/" title="VGP Wonder World · Executive Dashboard" className="px-1.5">
-          <Logo className="w-[56px]" />
+      {/* desktop rail: collapsed = icons only, expanded = icons + labels */}
+      <aside className={`surface sticky top-4 hidden h-[calc(100vh-2rem)] shrink-0 flex-col rounded-[30px] border border-line py-4 transition-[width] duration-200 lg:flex ${expanded ? 'w-[236px] px-3' : 'w-[76px] items-center'}`}>
+        <Link href="/" title="VGP Wonder World · Executive Dashboard" className={`flex items-center gap-2.5 ${expanded ? 'px-1.5' : 'px-1.5'}`}>
+          <Logo className={expanded ? 'w-[48px]' : 'w-[56px]'} />
+          {expanded && (
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-semibold">VGP Wonder World</span>
+              <span className="block truncate text-[11px] text-muted">Executive Dashboard</span>
+            </span>
+          )}
         </Link>
-        <nav className="no-scrollbar mt-6 flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
+        <nav className={`no-scrollbar mt-6 flex w-full flex-1 flex-col gap-1 overflow-y-auto ${expanded ? '' : 'items-center'}`}>
           {groups.map((g, gi) => (
-            <div key={g.title} className="flex w-full flex-col items-center gap-1">
-              {gi > 0 && <div className="my-1.5 h-px w-7 bg-line" />}
+            <div key={g.title || gi} className={`flex w-full flex-col gap-1 ${expanded ? '' : 'items-center'}`}>
+              {gi > 0 && (expanded ? g.title ? <div className="mb-0.5 mt-3 px-3 text-[10.5px] font-semibold tracking-widest text-muted">{g.title}</div> : <div className="my-1.5" /> : <div className="my-1.5 h-px w-7 bg-line" />)}
               {g.items.map((i) => (
                 <Link
                   key={i.href}
                   href={i.href}
-                  className={`group relative grid h-12 w-12 place-items-center rounded-2xl transition ${active(i.href) ? 'bg-foreground text-background' : 'text-muted hover:bg-subtle hover:text-foreground'}`}
+                  className={`group relative flex h-11 shrink-0 items-center rounded-2xl transition ${expanded ? 'w-full gap-3 px-3' : 'h-12 w-12 justify-center'} ${active(i.href) ? 'bg-foreground text-background' : 'text-muted hover:bg-subtle hover:text-foreground'}`}
                 >
-                  <Icon name={i.icon} />
-                  {i.pending && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-orange-500" />}
-                  {/* tooltip */}
-                  <span className="pointer-events-none fixed left-[104px] z-50 hidden whitespace-nowrap rounded-xl border border-line bg-card px-3 py-1.5 text-xs text-foreground shadow-xl group-hover:block">
-                    {i.label}
-                    {i.pending ? <span className="ml-1.5 text-orange-400">· soon</span> : i.tag ? <span className="ml-1.5 text-muted">· {i.tag}</span> : null}
-                  </span>
+                  <Icon name={i.icon} className="h-5 w-5 shrink-0" />
+                  {expanded ? (
+                    <>
+                      <span className={`truncate text-sm ${active(i.href) ? 'font-semibold' : ''}`}>{i.label}</span>
+                      {i.pending && <span className="ml-auto rounded-md bg-orange-500/15 px-1.5 text-[9px] font-bold text-orange-400">SOON</span>}
+                    </>
+                  ) : (
+                    <>
+                      {i.pending && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-orange-500" />}
+                      {/* tooltip */}
+                      <span className="pointer-events-none fixed left-[104px] z-50 hidden whitespace-nowrap rounded-xl border border-line bg-card px-3 py-1.5 text-xs text-foreground shadow-xl group-hover:block">
+                        {i.label}
+                        {i.pending ? <span className="ml-1.5 text-orange-400">· soon</span> : i.tag ? <span className="ml-1.5 text-muted">· {i.tag}</span> : null}
+                      </span>
+                    </>
+                  )}
                 </Link>
               ))}
             </div>
           ))}
         </nav>
-        <a href="/logout" title="Sign out" className="mt-2 grid h-12 w-12 place-items-center rounded-2xl text-muted hover:bg-subtle hover:text-foreground">
-          <Icon name="logout" />
-        </a>
+        <button
+          onClick={toggle}
+          title={expanded ? 'Collapse menu' : 'Expand menu'}
+          aria-label={expanded ? 'Collapse menu' : 'Expand menu'}
+          className={`mt-2 flex h-11 shrink-0 items-center rounded-2xl text-muted hover:bg-subtle hover:text-foreground ${expanded ? 'w-full gap-3 px-3 text-sm' : 'w-12 justify-center'}`}
+        >
+          <Icon name="panel" className="h-5 w-5 shrink-0" />
+          {expanded && 'Collapse'}
+        </button>
       </aside>
     </>
+  );
+}
+
+/** Top-bar user pill: click to open a menu with the admin pages and sign out. */
+export function UserMenu({ user, admin }: { user: { name: string; role: string; initials: string; isOwner: boolean }; admin: NavItem[] }) {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative hidden sm:block">
+      <button
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex h-12 items-center gap-2.5 rounded-full border border-line bg-card py-1 pl-1 pr-3 hover:bg-subtle"
+      >
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-[linear-gradient(135deg,#f97316,#facc15)] text-sm font-bold text-[#111]">{user.initials}</span>
+        <span className="text-left leading-tight">
+          <span className="block text-[13px] font-medium">{user.name}</span>
+          <span className="block text-[11.5px] text-muted">
+            {user.role}
+            {user.isOwner ? ' · all access' : ''}
+          </span>
+        </span>
+        <Icon name="chevron" className={`ml-1 h-4 w-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-2xl border border-line bg-card p-1.5 shadow-xl">
+          {admin.length > 0 && (
+            <>
+              <div className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold tracking-widest text-muted">ADMIN</div>
+              {admin.map((i) => (
+                <Link key={i.href} role="menuitem" href={i.href} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${path.startsWith(i.href) ? 'bg-subtle font-semibold' : 'hover:bg-subtle'}`}>
+                  <Icon name={i.icon} className="h-[18px] w-[18px] text-muted" />
+                  {i.label}
+                </Link>
+              ))}
+              <div className="my-1.5 h-px bg-line" />
+            </>
+          )}
+          <a role="menuitem" href="/logout" className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-subtle">
+            <Icon name="logout" className="h-[18px] w-[18px] text-muted" />
+            Sign out
+          </a>
+        </div>
+      )}
+    </div>
   );
 }
 
