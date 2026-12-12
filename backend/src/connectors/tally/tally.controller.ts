@@ -4,6 +4,7 @@ import { AgentTokenGuard } from '../../common/agent-token.guard';
 import { addDays, istToday, isIsoDate } from '../../common/ist-date';
 import { TallyIngestService } from './tally.ingest.service';
 import { TallyQueryService } from './tally.query.service';
+import { TallyRegisterService } from './tally.register.service';
 import type { GuidCheckPayload, MastersPayload, VouchersPayload } from './tally.types';
 
 /** Endpoints called by the on-site VGP agent (Bearer agent token). */
@@ -44,7 +45,21 @@ export class TallyIngestController {
 /** Read endpoints for the dashboard. */
 @Controller('tally')
 export class TallyController {
-  constructor(private readonly query: TallyQueryService) {}
+  constructor(
+    private readonly query: TallyQueryService,
+    private readonly registers: TallyRegisterService,
+  ) {}
+
+  /** GET /api/tally/registers?from&to&company - figures from the uploaded voucher registers (default: financial year to today). */
+  @Get('registers')
+  @Perm('tally.view', 'overview')
+  registerSummary(@Query('from') from?: string, @Query('to') to?: string, @Query('company') company?: string) {
+    const end = isIsoDate(to) ? to : istToday();
+    const y = Number(end.slice(0, 4));
+    const start = isIsoDate(from) ? from : Number(end.slice(5, 7)) >= 4 ? `${y}-04-01` : `${y - 1}-04-01`;
+    if (start > end) throw new BadRequestException('from must be before to');
+    return this.registers.summary(start, end, company ? String(company).slice(0, 100) : undefined);
+  }
 
   @Get('companies')
   @Perm('tally.view', 'overview')

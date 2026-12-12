@@ -30,6 +30,7 @@ type Props = {
   companies: string[];
   hint: string;
   emptyText: string;
+  top?: React.ReactNode;
 };
 
 const fmtCell = (c: Cell) => (c == null ? '' : typeof c === 'number' ? c.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : c);
@@ -51,7 +52,9 @@ export async function UploadSection(p: Props) {
         </p>
       </div>
 
-      {canUpload && <UploadForm source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={p.hint} />}
+      {p.top}
+
+      {canUpload && <UploadForm source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={p.hint} multiple={p.source === 'tally'} />}
 
       {!latest?.length ? (
         <p className="rounded-[26px] border border-dashed border-line bg-card p-8 text-center text-sm text-muted">{p.emptyText}</p>

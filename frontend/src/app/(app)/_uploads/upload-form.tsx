@@ -8,11 +8,12 @@ type Props = {
   reportTypes: { value: string; label: string }[];
   companies: string[];
   hint: string;
+  multiple?: boolean;
 };
 
 const field = 'mt-1 w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
 
-export function UploadForm({ source, reportTypes, companies, hint }: Props) {
+export function UploadForm({ source, reportTypes, companies, hint, multiple = false }: Props) {
   const [state, action, pending] = useActionState<UploadState, FormData>(async (prev, form) => {
     const r = await uploadFile(prev, form);
     if (r.ok) formRef.current?.reset();
@@ -37,7 +38,8 @@ export function UploadForm({ source, reportTypes, companies, hint }: Props) {
         {companies.length > 0 && (
           <label className="text-sm">
             <span className="text-muted">Company</span>
-            <select name="company" className={field} required>
+            <select name="company" className={field}>
+              {multiple && <option value="">Detect from file</option>}
               {companies.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
@@ -55,8 +57,8 @@ export function UploadForm({ source, reportTypes, companies, hint }: Props) {
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-[2fr_3fr_auto] sm:items-end">
         <label className="text-sm">
-          <span className="text-muted">File (.xlsx, .xls, .csv, .pdf – max 15 MB)</span>
-          <input type="file" name="file" accept=".xlsx,.xls,.csv,.pdf" required className={`${field} file:mr-3 file:rounded file:border-0 file:bg-subtle file:px-2 file:py-1`} />
+          <span className="text-muted">{multiple ? 'Files (select one or more) – .xlsx, .xls, .csv, .pdf – max 15 MB each' : 'File (.xlsx, .xls, .csv, .pdf – max 15 MB)'}</span>
+          <input type="file" name="file" accept=".xlsx,.xls,.csv,.pdf" required multiple={multiple} className={`${field} file:mr-3 file:rounded file:border-0 file:bg-subtle file:px-2 file:py-1`} />
         </label>
         <label className="text-sm">
           <span className="text-muted">Note (optional)</span>
@@ -66,8 +68,8 @@ export function UploadForm({ source, reportTypes, companies, hint }: Props) {
           {pending ? 'Uploading…' : 'Upload'}
         </button>
       </div>
-      {state.error && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{state.error}</p>}
-      {state.ok && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">{state.ok}</p>}
+      {state.error && <p className="mt-3 whitespace-pre-line text-sm text-rose-600 dark:text-rose-400">{state.error}</p>}
+      {state.ok && <p className="mt-3 whitespace-pre-line text-sm text-emerald-600 dark:text-emerald-400">{state.ok}</p>}
     </form>
   );
 }

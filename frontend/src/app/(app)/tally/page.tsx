@@ -1,15 +1,20 @@
 import { UploadSection } from '../_uploads/upload-section';
+import { TALLY_COMPANIES, TallySummary } from './summary';
 
-export default function TallyPage() {
+export default async function TallyPage({ searchParams }: { searchParams: Promise<{ company?: string }> }) {
+  const sp = await searchParams;
+  const company = TALLY_COMPANIES.find((c) => c.key && c.key === sp.company)?.key;
   return (
     <UploadSection
       source="tally"
       path="/tally"
       title="Accounts (Tally)"
-      subtitle="Daily Excel exports from TallyPrime, uploaded by the accounts team"
+      subtitle="Voucher registers exported from TallyPrime, uploaded by the accounts team"
       uploadPerm="tally.upload"
       viewPerm="tally.view"
+      top={<TallySummary company={company} />}
       reportTypes={[
+        { value: 'register', label: 'Voucher Register (Sales, Purchase, Receipt, Payment, Contra, Journal, Notes)' },
         { value: 'daybook', label: 'Day Book' },
         { value: 'trial_balance', label: 'Trial Balance' },
         { value: 'bills_receivable', label: 'Bills Receivable' },
@@ -17,7 +22,7 @@ export default function TallyPage() {
         { value: 'other', label: 'Other report' },
       ]}
       companies={['VGP Promoters Private Limited', 'VGP Madras Canteen LLP']}
-      hint="Upload daily by 10 PM: Day Book (1st of month → today), Trial Balance (financial year → today), Bills Receivable and Bills Payable (as on today) – one file per company. Export from Tally as Excel (.xlsx)."
+      hint="Daily: in Tally open each register (Sales, Purchase, Receipt, Payment, Contra, Journal, Debit/Credit Note) for both companies, set the period from the day after the last date shown below up to today, export to Excel (.xlsx) and upload all files together. Company, register and period are read from the file."
       emptyText="No Tally reports uploaded yet. The accounts team's daily uploads will appear here."
     />
   );

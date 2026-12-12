@@ -3,11 +3,13 @@ import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma/prisma.service';
 import { toDbDate } from '../common/ist-date';
+import { readRegister, Register } from '../connectors/tally/tally.register';
+import { TallyRegisterService } from '../connectors/tally/tally.register.service';
 
 export const UPLOAD_SOURCES = {
   tally: {
     label: 'Tally',
-    reportTypes: ['daybook', 'trial_balance', 'bills_receivable', 'bills_payable', 'other'],
+    reportTypes: ['register', 'daybook', 'trial_balance', 'bills_receivable', 'bills_payable', 'other'],
     companies: ['VGP Promoters Private Limited', 'VGP Madras Canteen LLP'],
     viewPerm: 'tally.view',
     uploadPerm: 'tally.upload',
@@ -72,7 +74,10 @@ function parseCsv(text: string): Cell[][] {
 
 @Injectable()
 export class UploadsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tallyRegisters: TallyRegisterService,
+  ) {}
 
   private async parse(fileName: string, buf: Buffer): Promise<{ name: string; rows: Cell[][] }[] | null> {
     const ext = fileName.toLowerCase().split('.').pop();
@@ -107,8 +112,8 @@ export class UploadsService {
     const buf = Buffer.from(String(body.contentBase64 ?? ''), 'base64');
     if (!buf.length) throw new BadRequestException('Empty file');
     if (buf.length > MAX_BYTES) throw new BadRequestException('File is larger than 15 MB');
-    const reportType = (cfg.reportTypes as readonly string[]).includes(String(body.reportType)) ? String(body.reportType) : 'other';
-    const company = body.company && (cfg.companies as readonly string[]).includes(body.company) ? body.company : null;
+    let reportType = (cfg.reportTypes as readonly string[]).includes(String(body.reportType)) ? String(body.reportType) : 'other';
+    let company = body.company && (cfg.companies as readonly string[]).includes(body.company) ? body.company : null;
     const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? toDbDate(v) : null);
 
     let sheets: { name: string; rows: Cell[][] }[] | null = null;
@@ -117,7 +122,27 @@ export class UploadsService {
     } catch {
       throw new BadRequestException('Could not read this file. Please export it again from the source and re-upload.');
     }
-    const rowCount = sheets?.reduce((s, sh) => s + sh.rows.length, 0) ?? 0;
+    // Tally voucher registers are read into the accounts tables (company, type and period come from the file).
+    let register: Register | null = null;
+    if (source === 'tally' && ext === 'xlsx') {
+      try {
+        register = await readRegister(buf);
+      } catch (e) {
+        throw new BadRequestException((e as Error).message);
+      }
+    }
+    let imported: Awaited<ReturnType<TallyRegisterService['import']>> | null = null;
+    if (register) {
+      if (!register.vouchers.length) throw new BadRequestException(`No vouchers found in this ${register.register} Register`);
+      imported = await this.tallyRegisters.import(register);
+      reportType = 'register';
+      company = register.company;
+      body.periodFrom = register.from;
+      body.periodTo = register.to;
+      body.note = body.note || `${register.register} Register · ${imported.vouchers.toLocaleString('en-IN')} vouchers imported`;
+      sheets = sheets?.map((sh) => ({ ...sh, rows: sh.rows.slice(0, 300) })) ?? null; // full data is in the accounts tables
+    }
+    const rowCount = register ? register.vouchers.length : (sheets?.reduce((s, sh) => s + sh.rows.length, 0) ?? 0);
     const created = await this.prisma.upload.create({
       data: {
         source,
@@ -137,7 +162,7 @@ export class UploadsService {
       select: { id: true },
     });
     await this.prisma.sourceSystem.updateMany({ where: { code: source }, data: { status: 'live' } });
-    return { id: created.id, rowCount, readable: sheets != null };
+    return { id: created.id, rowCount, readable: sheets != null, imported };
   }
 
   list(source: UploadSource, take = 50) {
