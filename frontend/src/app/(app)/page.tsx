@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
 import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
 import { AssistantChat } from './_assistant/assistant-chat';
-import { ArrowUpRight, Awaiting, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
+import { ArrowUpRight, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
 
 type Fs = { lastSyncedAt: string | null; kpis: { grandTotal: number; gamePlays: number; cardsIssued: number }; daily: { date: string; grandTotal: number }[] };
 type Zoho = {
@@ -45,7 +45,7 @@ const PROPS = [
 const PROP_NAME: Record<string, string> = { WW: 'Wonder World', IR: 'Ice Rink', VEL: 'Velocity', FLY: 'Fly Dining', OUT: 'Roadside', UNASSIGNED: 'Not mapped' };
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const STATUS: Record<string, [string, string]> = { live: ['Live', '#3ecf8e'], access_confirmed: ['Upload', '#a78bfa'], pending: ['Awaiting', '#f97316'] };
-const SOURCE_SYNC: Record<string, string> = { funsquare: 'Velocity · every 15 min', petpooja: 'F&B outlets · every 30 min', zoho: 'Leads & calls · every 15 min', greythr: 'Attendance · hourly', tally: 'Accounts · Excel upload', thoughtmetrics: 'Feedback · upload', semnox: 'Tickets · hourly', petpooja_retail: 'Retail shops · hourly', gbp: 'Google reviews' };
+const SOURCE_SYNC: Record<string, string> = { funsquare: 'Velocity · every 15 min', petpooja: 'F&B outlets · every 30 min', zoho: 'Leads & calls · every 15 min', greythr: 'Attendance · hourly', tally: 'Accounts · Excel upload', thoughtmetrics: 'Feedback · upload', semnox: 'Tickets · hourly', petpooja_retail: 'Retail shops · hourly', gbp: 'Google reviews · hourly' };
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; cal?: string }> }) {
   const me = await getMe();
@@ -90,6 +90,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const vel = fs?.kpis.grandTotal ?? 0;
   const velPrev = fsPrev?.kpis.grandTotal ?? 0;
   const fnbSales = fnb?.kpis.sales ?? 0;
+  const gbp = can(me, 'reviews') ? await apiGet<{ connected: boolean; overall: { rating: number | null; unanswered90d: number }; kpis: { reviews: number; rating: number | null } }>(`/gbp/summary?from=${r.from}&to=${r.to}`) : null;
   const tix = sem?.kpis.sales ?? 0;
   const retail = ret?.kpis.sales ?? 0;
   const total = vel + fnbSales + tix + retail;
@@ -475,10 +476,21 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Card>
       </div>
 
-      {/* ROW 5: sources not connected yet */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Awaiting title="Google Reviews" source="gbp" reason="API access approved – connection being set up." params={['Rating and new reviews per property', 'Unanswered reviews', 'Profile views, calls, directions']} />
-      </div>
+      {/* ROW 5: Google reviews */}
+      {gbp && (
+        <Card title="Google Reviews" sources={['gbp']} right={<RoundLink href="/reviews" title="Open Google Reviews"><ArrowUpRight /></RoundLink>}>
+          {gbp.connected ? (
+            <div className="grid gap-4 sm:grid-cols-4">
+              <Tile label="Google rating (all time)" value={gbp.overall.rating == null ? '–' : `${gbp.overall.rating.toFixed(1)} ★`} />
+              <Tile label={`New reviews · ${r.label}`} value={fmtInt(gbp.kpis.reviews)} />
+              <Tile label="Rating of new reviews" value={gbp.kpis.rating == null ? '–' : `${gbp.kpis.rating.toFixed(1)} ★`} />
+              <Tile label="Unanswered (90 days)" value={fmtInt(gbp.overall.unanswered90d)} />
+            </div>
+          ) : (
+            <p className="text-sm text-muted">API access approved. {can(me, 'settings') ? <Link href="/reviews" className="underline">Connect Google</Link> : 'Waiting for the owner to connect Google'} to start loading reviews.</p>
+          )}
+        </Card>
+      )}
 
       <p className="pb-2 text-center text-[11.5px] text-muted">
         Updated: Velocity {fmtDateTime(fs?.lastSyncedAt ?? null)} · Tickets {fmtDateTime(sem?.lastSyncedAt ?? null)} · Retail {fmtDateTime(ret?.lastSyncedAt ?? null)} · F&amp;B {fmtDateTime(fnb?.lastSyncedAt ?? null)} · Zoho {fmtDateTime(z?.lastSyncedAt ?? null)} · greytHR {fmtDateTime(hr?.lastSyncedAt ?? null)} · IST

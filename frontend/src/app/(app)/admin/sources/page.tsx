@@ -18,11 +18,11 @@ const INFO: Record<string, { tag: SourceKey; how: string }> = {
   petpooja: { tag: 'petpooja', how: 'Get Orders API · every 30 minutes, re-checked nightly' },
   zoho: { tag: 'zoho', how: 'API · every 15 minutes' },
   greythr: { tag: 'greythr', how: 'API · hourly + nightly' },
-  tally: { tag: 'tally', how: 'Excel upload by the accounts team' },
+  tally: { tag: 'tally', how: 'Tally register Excel upload by the accounts team' },
   thoughtmetrics: { tag: 'tm', how: 'Excel / PDF upload by the feedback team' },
-  semnox: { tag: 'semnox', how: 'Waiting for payment and API access' },
-  petpooja_retail: { tag: 'retail', how: 'Waiting for Petpooja Retail API access' },
-  gbp: { tag: 'gbp', how: 'API applied 5 Dec (case 5-0830000042591)' },
+  semnox: { tag: 'semnox', how: 'Tixera web reports · hourly (Ice Rink; Wonder World awaiting report access)' },
+  petpooja_retail: { tag: 'retail', how: 'Petpooja Invoice sales register · hourly' },
+  gbp: { tag: 'gbp', how: 'Business Profile API · hourly (connect on the Google Reviews page)' },
 };
 const STATUS: Record<string, string> = { live: 'Live', access_confirmed: 'Upload', pending: 'Awaiting' };
 

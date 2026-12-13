@@ -21,7 +21,7 @@ const MENU: { title: string; items: { href: string; label: string; icon: IconNam
     title: 'CUSTOMERS',
     items: [
       { href: '/crm', label: 'Leads & Calls', icon: 'phone', perm: 'crm', tag: 'Zoho' },
-      { href: '/reviews', label: 'Google Reviews', icon: 'star', perm: 'reviews', pending: true },
+      { href: '/reviews', label: 'Google Reviews', icon: 'star', perm: 'reviews', tag: 'Google' },
       { href: '/feedback', label: 'Guest Feedback', icon: 'smile', perm: 'feedback.view|feedback.upload', tag: 'Thought Metrics' },
     ],
   },

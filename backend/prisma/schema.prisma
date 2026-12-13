@@ -602,3 +602,52 @@ model RetailInvoice {
   @@index([orgId, businessDate])
   @@map("retail_invoice")
 }
+
+// ---------------------------------------------------------------------------
+// Google Business Profile (reviews). Reviewer names / photos are not stored.
+// ---------------------------------------------------------------------------
+
+/// The single Google sign-in that reads the Business Profiles (refresh token encrypted).
+model GbpConnection {
+  id           Int      @id @default(1)
+  refreshToken String   @map("refresh_token") // AES-256-GCM, key from SESSION_SECRET
+  scope        String?
+  connectedBy  Int?     @map("connected_by")
+  connectedAt  DateTime @default(now()) @map("connected_at") @db.Timestamptz(3)
+
+  @@map("gbp_connection")
+}
+
+model GbpLocation {
+  locationId    String    @id @map("location_id") // "locations/123"
+  accountId     String    @map("account_id") // "accounts/456"
+  title         String
+  city          String?
+  propertyCode  String?   @map("property_code")
+  averageRating Decimal?  @map("average_rating") @db.Decimal(3, 2)
+  reviewCount   Int       @default(0) @map("review_count")
+  active        Boolean   @default(true)
+  syncedAt      DateTime? @map("synced_at") @db.Timestamptz(3)
+
+  reviews GbpReview[]
+
+  @@map("gbp_location")
+}
+
+model GbpReview {
+  reviewId     String    @id @map("review_id")
+  locationId   String    @map("location_id")
+  starRating   Int       @map("star_rating") // 1-5
+  comment      String?
+  createTime   DateTime  @map("create_time") @db.Timestamptz(3)
+  updateTime   DateTime  @map("update_time") @db.Timestamptz(3)
+  replyComment String?   @map("reply_comment")
+  replyTime    DateTime? @map("reply_time") @db.Timestamptz(3)
+  syncedAt     DateTime  @default(now()) @map("synced_at") @db.Timestamptz(3)
+
+  location GbpLocation @relation(fields: [locationId], references: [locationId], onDelete: Cascade)
+
+  @@index([locationId, createTime])
+  @@index([createTime])
+  @@map("gbp_review")
+}
