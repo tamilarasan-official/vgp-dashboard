@@ -82,6 +82,10 @@ export class SemnoxSyncService implements OnApplicationBootstrap {
       await portal.open();
       let anyOk = false;
       for (const site of semnoxSites()) {
+        if (!site.billReport) {
+          this.logger.warn(`Semnox ${site.code}: bill-level report not enabled for this login, skipping (set SEMNOX_${site.code}_BILL_REPORT=true once VGP grants report access)`);
+          continue;
+        }
         try {
           await this.runs.run({ sourceCode: 'semnox', propertyCode: site.code, jobType, rangeFrom: toDbDate(from), rangeTo: toDbDate(to) }, async () => {
             let read = 0;

@@ -9,7 +9,7 @@ import { addDays } from '../../common/ist-date';
  * view-only dashboard login. Read-only: it only opens a report, sets the dates and exports CSV.
  */
 
-export type SemnoxSite = { code: 'WW' | 'IR'; url: string };
+export type SemnoxSite = { code: 'WW' | 'IR'; url: string; billReport: boolean };
 export type SsrsRow = Record<string, string>;
 
 export const BILL_REPORT = 'BillWise Summary Report -Transaction level';
@@ -18,8 +18,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function semnoxSites(): SemnoxSite[] {
   const out: SemnoxSite[] = [];
-  if (process.env.SEMNOX_WW_PORTAL_URL) out.push({ code: 'WW', url: process.env.SEMNOX_WW_PORTAL_URL });
-  if (process.env.SEMNOX_IR_PORTAL_URL) out.push({ code: 'IR', url: process.env.SEMNOX_IR_PORTAL_URL });
+  // Ice Rink first: its login has full report access, so its sync records a successful
+  // run (and the "last synced" time) even if Wonder World is slow or unavailable.
+  if (process.env.SEMNOX_IR_PORTAL_URL)
+    out.push({ code: 'IR', url: process.env.SEMNOX_IR_PORTAL_URL, billReport: process.env.SEMNOX_IR_BILL_REPORT !== 'false' });
+  // Wonder World's login cannot see the bill-level report yet (VGP has not granted it).
+  // Leave it off until SEMNOX_WW_BILL_REPORT=true, so it does not hang on every run.
+  if (process.env.SEMNOX_WW_PORTAL_URL)
+    out.push({ code: 'WW', url: process.env.SEMNOX_WW_PORTAL_URL, billReport: process.env.SEMNOX_WW_BILL_REPORT === 'true' });
   return out;
 }
 
