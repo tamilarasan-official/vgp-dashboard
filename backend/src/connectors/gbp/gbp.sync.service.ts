@@ -60,6 +60,7 @@ export class GbpSyncService implements OnApplicationBootstrap {
         let read = 0;
         let written = 0;
         const seenLocations: string[] = [];
+        const failed: string[] = [];
         for (const a of accounts) {
           for (const l of await this.client.locations(a.name)) {
             seenLocations.push(l.name);
@@ -72,7 +73,16 @@ export class GbpSyncService implements OnApplicationBootstrap {
             if (!l.verified) continue;
             // Incremental: reviews updated since the last sync (2-day margin). Full / first time: everything.
             const since = jobType === 'full' || !existing?.syncedAt ? null : new Date(existing.syncedAt.getTime() - 2 * 86_400_000);
-            const { reviews, total, average } = await this.client.reviews(a.name, l.name, since);
+            let got: Awaited<ReturnType<GbpClient['reviews']>>;
+            try {
+              got = await this.client.reviews(a.name, l.name, since);
+            } catch (e) {
+              // One profile failing (e.g. not verified yet) must not stop the others.
+              this.logger.warn(`GBP reviews for "${l.title}" failed: ${(e as Error).message.slice(0, 300)}`);
+              failed.push(`${l.title}: ${(e as Error).message.slice(0, 200)}`);
+              continue;
+            }
+            const { reviews, total, average } = got;
             read += reviews.length;
             await this.prisma.$transaction(async (tx) => {
               if (!since) await tx.gbpReview.deleteMany({ where: { locationId: l.name, reviewId: { notIn: reviews.map((r) => r.reviewId) } } });
@@ -98,6 +108,8 @@ export class GbpSyncService implements OnApplicationBootstrap {
             written += reviews.length;
           }
         }
+        const synced = seenLocations.length - failed.length;
+        if (failed.length && synced <= 0) throw new Error(`No Business Profile could be read. ${failed.join(' | ')}`);
         if (seenLocations.length) await this.prisma.gbpLocation.updateMany({ where: { locationId: { notIn: seenLocations } }, data: { active: false } });
         await this.prisma.sourceSystem.update({ where: { code: 'gbp' }, data: { status: 'live' } });
         this.logger.log(`GBP ${jobType}: ${accounts.length} accounts, ${seenLocations.length} locations, ${written} reviews`);

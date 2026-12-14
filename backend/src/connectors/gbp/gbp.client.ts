@@ -168,7 +168,8 @@ export class GbpClient {
       return this.reviewsApi === 'v1alpha' ? await this.reviewsV1(location, since) : await this.reviewsV4(account, location, since);
     } catch (e) {
       const status = (e as { status?: number }).status;
-      if (this.reviewsApi === 'v1alpha' && (status === 403 || status === 404)) {
+      // 429 here is a zero "requests per minute" quota (v1alpha not granted to this project), not a burst.
+      if (this.reviewsApi === 'v1alpha' && (status === 403 || status === 404 || status === 429)) {
         this.logger.warn(`Reviews API v1alpha unavailable (${status}); using My Business v4`);
         this.reviewsApi = 'v4';
         return this.reviewsV4(account, location, since);

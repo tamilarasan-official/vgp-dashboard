@@ -45,7 +45,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   })).filter((g) => g.items.length);
   const admin = ADMIN.filter((i) => can(me, i.perm)).map(({ perm: _p, ...rest }) => rest);
   const initials = me.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-  const expanded = (await cookies()).get('vgp_sidebar')?.value === 'open';
+  // Expanded unless the user has collapsed it before.
+  const expanded = (await cookies()).get('vgp_sidebar')?.value !== 'closed';
 
   return (
     <div className="min-h-screen bg-background lg:flex lg:gap-5 lg:p-4">
@@ -58,11 +59,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <ThemeToggle compact />
           </div>
           <UserMenu user={{ name: me.name, role: me.roleName, initials, isOwner: me.isOwner }} admin={admin} />
-          <a href="/logout" title="Sign out" className="hidden h-12 w-12 place-items-center rounded-full border border-line bg-card text-muted hover:text-foreground sm:grid">
-            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" />
-            </svg>
-          </a>
         </header>
         {children}
       </div>
