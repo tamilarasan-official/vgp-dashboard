@@ -31,3 +31,15 @@ export function toDbDate(date: string): Date {
 }
 
 export const isIsoDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Current hour (0-23) in IST. */
+export const istHour = () => new Date(Date.now() + IST_OFFSET_MS).getUTCHours();
+/** 0 = Sunday. */
+export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+export const fmtDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const fmtIst = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+/** Last day of a YYYY-MM month. */
+export const monthEnd = (month: string) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};

@@ -2,11 +2,12 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { can, getMe } from '@/lib/api';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Bell } from './bell';
 import { IconName, NavGroup, PageTitle, Sidebar, UserMenu } from './sidebar';
 
 /** Menu, grouped. Each item shows only if the user's role has its permission. */
 const MENU: { title: string; items: { href: string; label: string; icon: IconName; perm: string; tag?: string; pending?: boolean }[] }[] = [
-  { title: '', items: [{ href: '/', label: 'Overview', icon: 'home', perm: 'overview' }] },
+  { title: '', items: [{ href: '/', label: 'Overview', icon: 'home', perm: 'overview' }, { href: '/insights', label: 'Insights', icon: 'bulb', perm: 'insights' }] },
   {
     title: 'REVENUE',
     items: [
@@ -32,7 +33,9 @@ const MENU: { title: string; items: { href: string; label: string; icon: IconNam
 const ADMIN: { href: string; label: string; icon: IconName; perm: string }[] = [
   { href: '/admin/users', label: 'Users', icon: 'user', perm: 'users' },
   { href: '/admin/roles', label: 'Roles & Access', icon: 'key', perm: 'users' },
+  { href: '/admin/notifications', label: 'Alerts & Mail', icon: 'bell', perm: 'notify' },
   { href: '/admin/sources', label: 'Data Sources', icon: 'plug', perm: 'settings' },
+  { href: '/admin/activity', label: 'Activity Log', icon: 'list', perm: 'users' },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -58,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="hidden sm:block">
             <ThemeToggle compact />
           </div>
+          {can(me, 'alerts') && <Bell />}
           <UserMenu user={{ name: me.name, role: me.roleName, initials, isOwner: me.isOwner }} admin={admin} />
         </header>
         {children}

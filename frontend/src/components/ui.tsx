@@ -162,7 +162,7 @@ export function BarChart({ data, format, color, height = 200, highlight = 'max' 
   const gap = data.length > 20 ? 'gap-[3px]' : 'gap-2';
   const yTicks = [1, 0.75, 0.5, 0.25, 0];
   return (
-    <div className="grid grid-cols-[auto_1fr] gap-2">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
       <div className="pt-7" aria-hidden>
         <div className="relative text-right text-[11px] text-muted tabular-nums" style={{ height }}>
           {yTicks.map((t) => (

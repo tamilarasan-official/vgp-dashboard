@@ -1,13 +1,13 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { ActionResult, createUser, deleteRole, mapOutlet, resetPassword, saveRole, updateUser } from './actions';
+import { ActionResult, createUser, deleteRole, mapOutlet, reset2fa, resetPassword, saveRole, updateUser } from './actions';
 
-const input = 'w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
-const btn = 'rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-50';
-const btn2 = 'rounded-full border border-line px-3 py-1.5 text-xs hover:bg-subtle disabled:opacity-50';
+export const input = 'w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
+export const btn = 'rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-50';
+export const btn2 = 'rounded-full border border-line px-3 py-1.5 text-xs hover:bg-subtle disabled:opacity-50';
 
-function Note({ s }: { s: ActionResult }) {
+export function Note({ s }: { s: ActionResult }) {
   if (!s) return null;
   return (
     <div className={`mt-2 rounded-xl px-3 py-2 text-xs ${s.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
@@ -51,9 +51,10 @@ export function AddUserForm({ roles }: { roles: RoleOpt[] }) {
   );
 }
 
-export function UserRowActions({ id, role, active, roles, self, locked }: { id: number; role: string; active: boolean; roles: RoleOpt[]; self: boolean; locked: boolean }) {
+export function UserRowActions({ id, role, active, twoStep, roles, self, locked }: { id: number; role: string; active: boolean; twoStep: boolean; roles: RoleOpt[]; self: boolean; locked: boolean }) {
   const [s1, saveAct, p1] = useActionState(updateUser, null);
   const [s2, resetAct, p2] = useActionState(resetPassword, null);
+  const [s3, tfaAct, p3] = useActionState(reset2fa, null);
   if (locked) return <span className="text-xs text-muted">Only the owner can change this account</span>;
   return (
     <div>
@@ -86,9 +87,18 @@ export function UserRowActions({ id, role, active, roles, self, locked }: { id: 
             Reset password
           </button>
         </form>
+        {twoStep && !self && (
+          <form action={tfaAct}>
+            <input type="hidden" name="id" value={id} />
+            <button disabled={p3} title="For someone who lost their phone" className={btn2}>
+              Remove two-step login
+            </button>
+          </form>
+        )}
       </div>
       <Note s={s1} />
       <Note s={s2} />
+      <Note s={s3} />
     </div>
   );
 }

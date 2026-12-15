@@ -9,5 +9,6 @@ import { GbpSyncService } from './gbp.sync.service';
   imports: [SyncModule],
   controllers: [GbpController],
   providers: [GbpClient, GbpSyncService, GbpQueryService],
+  exports: [GbpQueryService],
 })
 export class GbpModule {}

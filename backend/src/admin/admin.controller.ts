@@ -1,10 +1,11 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseIntPipe, Post, Put, Req } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { hashPassword, Perm, RequestUser } from '../auth/auth.util';
+import { clientIp, hashPassword, Perm, RequestUser } from '../auth/auth.util';
+import { AuditService } from '../core/audit.service';
 import { OWNER_ROLE, PERMISSION_KEYS, PERMISSIONS } from '../auth/permissions';
 
-type Req_ = { user: RequestUser };
+type Req_ = { user: RequestUser; headers: Record<string, unknown> };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function cleanPerms(list: unknown): string[] {
@@ -23,7 +24,16 @@ function checkPassword(p: string) {
 @Controller('admin')
 @Perm('users')
 export class AdminController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Activity log: sign-ins, uploads, access and settings changes. */
+  @Get('activity')
+  activity() {
+    return this.audit.recent();
+  }
 
   @Get('permissions')
   permissions() {
@@ -45,12 +55,15 @@ export class AdminController {
   }
 
   @Post('roles')
-  async createRole(@Body() b: { name?: string; description?: string; permissions?: string[] }) {
+  async createRole(@Body() b: { name?: string; description?: string; permissions?: string[] }, @Req() req: Req_) {
+    const perms = cleanPerms(b?.permissions ?? []);
+    if (!req.user.isOwner && !perms.every((p) => req.user.permissions.includes(p))) throw new ForbiddenException('You can only give permissions that you have yourself');
     const name = String(b?.name ?? '').trim();
     if (name.length < 2) throw new BadRequestException('Role name is required');
     let code = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'role';
     if (await this.prisma.appRole.findUnique({ where: { code } })) code = `${code}_${Date.now().toString(36).slice(-4)}`;
-    return this.prisma.appRole.create({ data: { code, name, description: b.description?.trim() || null, permissions: cleanPerms(b.permissions ?? []) } });
+    await this.audit.log(req.user, 'Created role', `${name}: ${perms.join(', ')}`, clientIp(req));
+    return this.prisma.appRole.create({ data: { code, name, description: b.description?.trim() || null, permissions: perms } });
   }
 
   @Put('roles/:code')
@@ -61,6 +74,7 @@ export class AdminController {
     if (b.permissions && !req.user.isOwner && !cleanPerms(b.permissions).every((p) => req.user.permissions.includes(p))) {
       throw new ForbiddenException('You can only give permissions that you have yourself');
     }
+    await this.audit.log(req.user, 'Changed role', `${role.name}${b.permissions ? `: ${cleanPerms(b.permissions).join(', ')}` : ''}`, clientIp(req));
     return this.prisma.appRole.update({
       where: { code },
       data: {
@@ -72,12 +86,13 @@ export class AdminController {
   }
 
   @Delete('roles/:code')
-  async deleteRole(@Param('code') code: string) {
+  async deleteRole(@Param('code') code: string, @Req() req: Req_) {
     const role = await this.prisma.appRole.findUnique({ where: { code }, include: { _count: { select: { users: true } } } });
     if (!role) throw new NotFoundException('Role not found');
     if (role.system) throw new ForbiddenException('The owner role cannot be deleted');
     if (role._count.users) throw new BadRequestException(`Move the ${role._count.users} user(s) to another role first`);
     await this.prisma.appRole.delete({ where: { code } });
+    await this.audit.log(req.user, 'Deleted role', role.name, clientIp(req));
     return { ok: true };
   }
 
@@ -86,7 +101,7 @@ export class AdminController {
   users() {
     return this.prisma.appUser.findMany({
       orderBy: [{ active: 'desc' }, { name: 'asc' }],
-      select: { id: true, email: true, name: true, role: true, active: true, createdAt: true, lastLoginAt: true, roleRef: { select: { name: true } } },
+      select: { id: true, email: true, name: true, role: true, active: true, createdAt: true, lastLoginAt: true, totpEnabled: true, roleRef: { select: { name: true } } },
     });
   }
 
@@ -100,6 +115,7 @@ export class AdminController {
     if (await this.prisma.appUser.findUnique({ where: { email } })) throw new BadRequestException('A user with this email already exists');
     const password = b.password ? checkPassword(b.password) : newPassword();
     const user = await this.prisma.appUser.create({ data: { email, name, role: String(b.role), passwordHash: hashPassword(password) } });
+    await this.audit.log(req.user, 'Added user', `${email} (${user.role})`, clientIp(req));
     return { id: user.id, email, password: b.password ? undefined : password };
   }
 
@@ -118,6 +134,8 @@ export class AdminController {
       where: { id },
       data: { name: b.name?.trim() || undefined, role: b.role || undefined, active: typeof b.active === 'boolean' ? b.active : undefined },
     });
+    const changes = [b.role && b.role !== user.role ? `role ${user.role} → ${b.role}` : '', typeof b.active === 'boolean' ? (b.active ? 'activated' : 'deactivated') : ''].filter(Boolean);
+    if (changes.length) await this.audit.log(req.user, 'Changed user', `${user.email}: ${changes.join(', ')}`, clientIp(req));
     return { ok: true };
   }
 
@@ -127,8 +145,21 @@ export class AdminController {
     if (!user) throw new NotFoundException('User not found');
     if (user.role === OWNER_ROLE && !req.user.isOwner) throw new ForbiddenException('Only the owner can reset an owner password');
     const password = b?.password ? checkPassword(b.password) : newPassword();
-    await this.prisma.appUser.update({ where: { id }, data: { passwordHash: hashPassword(password) } });
+    await this.prisma.appUser.update({ where: { id }, data: { passwordHash: hashPassword(password), sessionVersion: { increment: 1 } } });
+    await this.audit.log(req.user, 'Reset password', user.email, clientIp(req));
     return { ok: true, password: b?.password ? undefined : password };
+  }
+
+  /** For someone who lost their phone and recovery codes. Also signs them out everywhere. */
+  @Post('users/:id/reset-2fa')
+  async reset2fa(@Param('id', ParseIntPipe) id: number, @Req() req: Req_) {
+    const user = await this.prisma.appUser.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.role === OWNER_ROLE && !req.user.isOwner) throw new ForbiddenException('Only the owner can change an owner account');
+    if (id === req.user.id) throw new BadRequestException('Use My account to change your own two-step login');
+    await this.prisma.appUser.update({ where: { id }, data: { totpEnabled: false, totpSecret: null, recoveryCodes: [], sessionVersion: { increment: 1 } } });
+    await this.audit.log(req.user, 'Removed two-step login', user.email, clientIp(req));
+    return { ok: true };
   }
 
   private async assertRoleAllowed(code: string, me: RequestUser) {

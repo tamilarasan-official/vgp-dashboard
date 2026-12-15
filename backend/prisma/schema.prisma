@@ -407,15 +407,20 @@ model HrAttendanceDay {
 
 /// Dashboard login. role: admin | viewer | tally_uploader | feedback_uploader
 model AppUser {
-  id           Int       @id @default(autoincrement())
-  email        String    @unique
-  name         String
-  passwordHash String    @map("password_hash")
-  role         String    @default("viewer")
-  active       Boolean   @default(true)
-  roleRef      AppRole   @relation(fields: [role], references: [code], onUpdate: Cascade)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  id             Int       @id @default(autoincrement())
+  email          String    @unique
+  name           String
+  passwordHash   String    @map("password_hash")
+  role           String    @default("viewer")
+  active         Boolean   @default(true)
+  roleRef        AppRole   @relation(fields: [role], references: [code], onUpdate: Cascade)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastLoginAt    DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// Raised on password change / reset: every session signed before that stops working.
+  sessionVersion Int       @default(0) @map("session_version")
+  totpSecret     String?   @map("totp_secret") // AES-256-GCM, key from SESSION_SECRET
+  totpEnabled    Boolean   @default(false) @map("totp_enabled")
+  recoveryCodes  String[]  @default([]) @map("recovery_codes") // hashed, single use
 
   uploads Upload[]
 
@@ -440,7 +445,9 @@ model Upload {
   uploadedById Int       @map("uploaded_by_id")
   uploadedAt   DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(3)
 
-  uploadedBy AppUser @relation(fields: [uploadedById], references: [id])
+  uploadedBy AppUser         @relation(fields: [uploadedById], references: [id])
+  issues     FeedbackIssue[]
+  reports    InsightReport[]
 
   @@index([source, uploadedAt])
   @@map("upload")
@@ -650,4 +657,138 @@ model GbpReview {
   @@index([locationId, createTime])
   @@index([createTime])
   @@map("gbp_review")
+}
+
+// ---------------------------------------------------------------------------
+// Alerts, mail, insights and targets
+// ---------------------------------------------------------------------------
+
+/// Who did what (sign-ins, uploads, access and settings changes). No passwords or customer data.
+model AuditLog {
+  id       BigInt   @id @default(autoincrement())
+  at       DateTime @default(now()) @db.Timestamptz(3)
+  userId   Int?     @map("user_id")
+  userName String?  @map("user_name")
+  action   String
+  detail   String?
+  ip       String?
+
+  @@index([at])
+  @@map("audit_log")
+}
+
+/// Small key/value store: alert settings, and which scheduled mails were already sent.
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("app_setting")
+}
+
+/// People who receive mails, and which kinds (topics).
+model MailRecipient {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String?
+  active    Boolean  @default(true)
+  topics    String[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("mail_recipient")
+}
+
+model MailLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  topic      String
+  subject    String
+  recipients Int
+  status     String // sent | failed
+  error      String?
+
+  @@index([at])
+  @@map("mail_log")
+}
+
+/// In-app notification (bell). An open incident has resolvedAt = null.
+model Notification {
+  id           BigInt    @id @default(autoincrement())
+  kind         String // sync | sales | review | feedback | insight
+  severity     String // info | warning | critical
+  title        String
+  body         String
+  link         String?
+  perm         String // page permission needed to see it
+  dedupeKey    String    @map("dedupe_key")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
+  lastMailedAt DateTime? @map("last_mailed_at") @db.Timestamptz(3)
+
+  reads NotificationRead[]
+
+  @@index([dedupeKey])
+  @@index([createdAt])
+  @@map("notification")
+}
+
+model NotificationRead {
+  notificationId BigInt @map("notification_id")
+  userId         Int    @map("user_id")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@map("notification_read")
+}
+
+/// Monthly revenue target per business line.
+model MonthlyTarget {
+  month  String // YYYY-MM
+  line   String // tickets_ww | tickets_ir | velocity | fnb | retail
+  amount Decimal @db.Decimal(14, 2)
+
+  @@id([month, line])
+  @@map("monthly_target")
+}
+
+/// Written notes: weekly insight, and the analysis of each feedback report.
+model InsightReport {
+  id         Int      @id @default(autoincrement())
+  kind       String // weekly | feedback
+  periodFrom DateTime @map("period_from") @db.Date
+  periodTo   DateTime @map("period_to") @db.Date
+  title      String
+  text       String
+  data       Json
+  source     String // ai | basic
+  uploadId   Int?     @map("upload_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  upload Upload? @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([kind, createdAt])
+  @@map("insight_report")
+}
+
+/// Visitor complaints counted per theme, for one feedback report or one day of Google reviews.
+model FeedbackIssue {
+  id        Int      @id @default(autoincrement())
+  source    String // thoughtmetrics | gbp
+  batch     String // upload:12 | gbp:2026-12-15
+  uploadId  Int?     @map("upload_id")
+  theme     String
+  negatives Int
+  positives Int
+  comments  Int // comments read in this batch
+  serious   Int      @default(0) // safety / injury / misconduct mentions
+  summary   String
+  day       DateTime @db.Date // last day the batch covers
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  upload Upload? @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@unique([batch, theme])
+  @@index([day])
+  @@map("feedback_issue")
 }

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
 import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
 import { AssistantChat } from './_assistant/assistant-chat';
+import { ExportLinks } from '@/components/export-links';
 import { ArrowUpRight, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
 
 type Fs = { lastSyncedAt: string | null; kpis: { grandTotal: number; gamePlays: number; cardsIssued: number }; daily: { date: string; grandTotal: number }[] };
@@ -51,7 +52,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const me = await getMe();
   if (!can(me, 'overview')) {
     // Users without the overview go to the first page they can open.
-    const first = [['fnb', '/fnb'], ['velocity', '/velocity'], ['crm', '/crm'], ['hr', '/hr'], ['tally.view', '/tally'], ['tally.upload', '/tally'], ['feedback.view', '/feedback'], ['feedback.upload', '/feedback'], ['users', '/admin/users']].find(([p]) => can(me, p));
+    const first = [['tickets', '/tickets'], ['fnb', '/fnb'], ['velocity', '/velocity'], ['retail', '/retail'], ['crm', '/crm'], ['reviews', '/reviews'], ['hr', '/hr'], ['tally.view', '/tally'], ['tally.upload', '/tally'], ['feedback.view', '/feedback'], ['feedback.upload', '/feedback'], ['users', '/admin/users']].find(([p]) => can(me, p));
     redirect(first ? first[1] : '/no-access');
   }
 
@@ -158,7 +159,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </span>
           </div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted">
-            <span>{r.label} · {rangeText}</span>
+            <span className="self-center">{r.label} · {rangeText}</span>
             <span className="flex items-center gap-1.5">
               <i className="hatch h-2.5 w-2.5 rounded-sm border border-line" /> Velocity Arcade {fmtINRShort(vel)}
             </span>
@@ -170,6 +171,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </span>
             <span className="flex items-center gap-1.5">
               <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-amber-500/70" /> Retail {fmtINRShort(retail)}
+            </span>
+            <span className="sm:ml-auto">
+              <ExportLinks from={r.from} to={r.to} />
             </span>
           </div>
           <div className="mt-4">
@@ -283,7 +287,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               <circle cx="12" cy="12" r="9" />
               <path d="M12 8v5M12 16h.01" />
             </svg>
-            Tickets include Ice Rink (Semnox); Wonder World tickets appear once Semnox gives report access. Retail = Souvenir, Dress and Carnival Games shops.
+            Tickets cover Wonder World and Ice Rink (Semnox). Retail = Souvenir, Dress and Carnival Games shops.
           </div>
         </Card>
 
@@ -323,7 +327,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               );
             })}
           </ul>
-          {sourceRows.length > 6 && <p className="mt-1 text-xs text-muted">+ {sourceRows.length - 6} more awaiting access</p>}
+          {sourceRows.length > 6 && <p className="mt-1 text-xs text-muted">+ {sourceRows.length - 6} more</p>}
         </Card>
       </div>
 

@@ -1,6 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, ParseIntPipe, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { can, Perm, RequestUser } from '../auth/auth.util';
+import { can, clientIp, Perm, RequestUser } from '../auth/auth.util';
+import { AuditService } from '../core/audit.service';
+import { FeedbackService } from '../insights/feedback.service';
 import { UPLOAD_SOURCES, UploadSource, UploadsService } from './uploads.service';
 
 const source = (s: string): UploadSource => {
@@ -10,7 +12,11 @@ const source = (s: string): UploadSource => {
 
 @Controller('uploads')
 export class UploadsController {
-  constructor(private readonly uploads: UploadsService) {}
+  constructor(
+    private readonly uploads: UploadsService,
+    private readonly audit: AuditService,
+    private readonly feedback: FeedbackService,
+  ) {}
 
   /** Options for the upload form (report types, companies). */
   @Get('config')
@@ -21,10 +27,14 @@ export class UploadsController {
   /** POST /api/uploads/:source { fileName, contentBase64, reportType, company?, periodFrom?, periodTo?, note? } */
   @Post(':source')
   @Perm('tally.upload', 'feedback.upload')
-  create(@Param('source') s: string, @Body() body: Record<string, string>, @Req() req: { user: RequestUser }) {
+  async create(@Param('source') s: string, @Body() body: Record<string, string>, @Req() req: { user: RequestUser; headers: Record<string, unknown> }) {
     const src = source(s);
     if (!can(req.user, UPLOAD_SOURCES[src].uploadPerm)) throw new ForbiddenException('You cannot upload to this section');
-    return this.uploads.create(src, req.user.id, body);
+    const res = await this.uploads.create(src, req.user.id, body);
+    await this.audit.log(req.user, 'Uploaded file', `${UPLOAD_SOURCES[src].label}: ${String(body.fileName ?? '').slice(0, 150)}`, clientIp(req));
+    // Read the visitor comments in the background; the upload itself is already saved.
+    if (src === 'thoughtmetrics') void this.feedback.analyseUpload(res.id);
+    return res;
   }
 
   @Get(':source')
@@ -54,8 +64,10 @@ export class UploadsController {
 
   @Delete('file/:id')
   @Perm('settings')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.uploads.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user: RequestUser; headers: Record<string, unknown> }) {
+    const res = await this.uploads.remove(id);
+    await this.audit.log(req.user, 'Deleted upload', `#${id}`, clientIp(req));
+    return res;
   }
 
   /** Viewing a section needs its view (or upload) permission; the overview may only see the upload list. */

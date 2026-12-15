@@ -1,5 +1,5 @@
 import 'server-only';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 /** Backend base URL (server side only; in Docker this is the internal service address). */
@@ -11,9 +11,28 @@ export type Me = { id: number; email: string; name: string; role: string; roleNa
 /** Does the user have this permission? (The owner has every permission.) */
 export const can = (me: Me | null, perm: string) => !!me && (me.isOwner || me.permissions.includes(perm));
 
-async function authHeader(): Promise<Record<string, string>> {
+/** The visitor's address as seen by the proxy (last entry), for the activity log and login limits. */
+export async function clientIpHeader(): Promise<Record<string, string>> {
+  const h = await headers();
+  const ip = h.get('x-real-ip') ?? h.get('x-forwarded-for')?.split(',').pop()?.trim();
+  return ip ? { 'x-client-ip': ip } : {};
+}
+
+export async function authHeader(): Promise<Record<string, string>> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return { ...(await clientIpHeader()), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
+/** Store the session token (after sign-in or a password change). */
+export async function setSession(token: string, expiresAt?: string) {
+  const proto = (await headers()).get('x-forwarded-proto');
+  (await cookies()).set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: proto === 'https' || (process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE !== 'false'),
+    path: '/',
+    expires: expiresAt ? new Date(expiresAt) : undefined,
+  });
 }
 
 /** GET from the backend with the user's session. Redirects to /login when the session is missing or expired. */
@@ -28,7 +47,7 @@ export async function apiGet<T>(path: string): Promise<T | null> {
   return res.ok ? ((await res.json()) as T) : null;
 }
 
-export async function apiSend<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | { message?: string } }> {
+export async function apiSend<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | { message?: string } }> {
   const res = await fetch(`${API_URL}${path}`, {
     method,
     cache: 'no-store',

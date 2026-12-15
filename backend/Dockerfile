@@ -1,5 +1,5 @@
 # VGP Dashboard - backend (NestJS + Prisma)
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
@@ -10,10 +10,10 @@ COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 WORKDIR /app
-# chromium: headless browser for the Semnox / Tixera web-report downloads
-RUN apt-get update && apt-get install -y --no-install-recommends openssl chromium fonts-liberation && rm -rf /var/lib/apt/lists/*
+# chromium: headless browser for the Semnox / Tixera downloads and PDF reports (DejaVu has the rupee sign)
+RUN apt-get update && apt-get install -y --no-install-recommends openssl chromium fonts-liberation fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV CHROMIUM_PATH=/usr/bin/chromium
 COPY --from=build /app/node_modules ./node_modules

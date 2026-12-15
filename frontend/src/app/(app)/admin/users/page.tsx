@@ -3,7 +3,7 @@ import { requirePerm } from '@/lib/guard';
 import { Card } from '@/components/ui';
 import { AddUserForm, UserRowActions } from '../forms';
 
-type User = { id: number; email: string; name: string; role: string; active: boolean; lastLoginAt: string | null; roleRef: { name: string } };
+type User = { id: number; email: string; name: string; role: string; active: boolean; lastLoginAt: string | null; totpEnabled: boolean; roleRef: { name: string } };
 type Role = { code: string; name: string; permissions: string[] };
 
 export default async function UsersPage() {
@@ -49,10 +49,11 @@ export default async function UsersPage() {
                   </td>
                   <td className="px-3 py-3">
                     {u.active ? <span className="text-xs font-semibold text-emerald-600">Active</span> : <span className="text-xs font-semibold text-rose-600">Disabled</span>}
+                    <div className="whitespace-nowrap text-xs text-muted">{u.totpEnabled ? 'Two-step login on' : 'Password only'}</div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-muted">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'never'}</td>
                   <td className="py-3 pl-3">
-                    <UserRowActions id={u.id} role={u.role} active={u.active} roles={assignable} self={u.id === me.id} locked={u.role === 'owner' && !me.isOwner} />
+                    <UserRowActions id={u.id} role={u.role} active={u.active} twoStep={u.totpEnabled} roles={assignable} self={u.id === me.id} locked={u.role === 'owner' && !me.isOwner} />
                   </td>
                 </tr>
               ))}

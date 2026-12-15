@@ -1,3 +1,4 @@
+import { IssuesCard } from './issues';
 import { UploadSection } from '../_uploads/upload-section';
 
 export default function FeedbackPage() {
@@ -15,6 +16,7 @@ export default function FeedbackPage() {
         { value: 'other', label: 'Other report' },
       ]}
       companies={[]}
+      top={<IssuesCard />}
       hint="Upload the Thought Metrics export (Excel or CSV preferred, PDF accepted) with the period it covers."
       emptyText="No feedback reports uploaded yet. Thought Metrics reports will appear here once uploaded."
     />

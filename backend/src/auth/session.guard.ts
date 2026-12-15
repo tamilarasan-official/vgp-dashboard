@@ -27,9 +27,10 @@ export class SessionGuard implements CanActivate {
 
     const user = await this.prisma.appUser.findUnique({
       where: { id: session.id },
-      select: { id: true, email: true, name: true, active: true, role: true, roleRef: { select: { name: true, permissions: true } } },
+      select: { id: true, email: true, name: true, active: true, role: true, sessionVersion: true, roleRef: { select: { name: true, permissions: true } } },
     });
     if (!user?.active) throw new UnauthorizedException('Account disabled');
+    if ((session.sv ?? 0) !== user.sessionVersion) throw new UnauthorizedException('Please log in again');
 
     const me: RequestUser = {
       id: user.id,

@@ -53,6 +53,13 @@ services:
       GOOGLE_BUSINESS_CLIENT_ID: ${GOOGLE_BUSINESS_CLIENT_ID:-}
       GOOGLE_BUSINESS_CLIENT_SECRET: ${GOOGLE_BUSINESS_CLIENT_SECRET:-}
       GOOGLE_BUSINESS_REDIRECT_URI: ${GOOGLE_BUSINESS_REDIRECT_URI:-https://dashboard.vgpwonderworld.com/google-business/callback}
+      # Mail for alerts and summaries. Gmail: a separate app password (myaccount.google.com/apppasswords).
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://dashboard.vgpwonderworld.com}
       # On-site agents (Semnox later)
       AGENT_TOKENS: ${AGENT_TOKENS:-}
     networks:

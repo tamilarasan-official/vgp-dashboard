@@ -1,6 +1,8 @@
 /** Every page / action a role can be given. The owner role always has all of them. */
 export const PERMISSIONS = [
   { key: 'overview', label: 'Overview', group: 'Dashboard' },
+  { key: 'insights', label: 'Insights, forecast & targets', group: 'Dashboard' },
+  { key: 'alerts', label: 'Alerts (bell)', group: 'Dashboard' },
   { key: 'tickets', label: 'Tickets & Rides (Semnox)', group: 'Revenue' },
   { key: 'velocity', label: 'Velocity Arcade (FunSquare)', group: 'Revenue' },
   { key: 'fnb', label: 'Food & Beverage (Petpooja)', group: 'Revenue' },
@@ -13,6 +15,7 @@ export const PERMISSIONS = [
   { key: 'feedback.upload', label: 'Guest Feedback – upload files', group: 'Customers' },
   { key: 'hr', label: 'Staff & Attendance (greytHR)', group: 'People' },
   { key: 'settings', label: 'Data sources & mappings', group: 'Admin' },
+  { key: 'notify', label: 'Alerts & mail settings, targets', group: 'Admin' },
   { key: 'users', label: 'Users & roles', group: 'Admin' },
 ] as const;
 

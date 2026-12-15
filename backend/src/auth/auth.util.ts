@@ -7,6 +7,8 @@ export interface SessionUser {
   id: number;
   email: string;
   name: string;
+  /** Session version: must match the user's current one (raised on password change). */
+  sv?: number;
 }
 
 /** The logged-in user as seen by controllers (role and permissions are read fresh on every request). */
@@ -51,7 +53,7 @@ function secret(): string {
 
 export function signSession(user: SessionUser): { token: string; expiresAt: Date } {
   const exp = Date.now() + SESSION_HOURS * 3600_000;
-  const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, name: user.name, exp })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, name: user.name, sv: user.sv ?? 0, exp })).toString('base64url');
   const sig = createHmac('sha256', secret()).update(payload).digest('base64url');
   return { token: `${payload}.${sig}`, expiresAt: new Date(exp) };
 }
@@ -64,8 +66,27 @@ export function verifySession(token: string): (SessionUser & { exp: number }) | 
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return typeof data.exp === 'number' && data.exp > Date.now() ? data : null;
+    return !data.purpose && typeof data.exp === 'number' && data.exp > Date.now() ? data : null;
   } catch {
     return null;
   }
 }
+
+// ---- two-step login: short-lived proof that the password was right (not a session) ----
+export function signChallenge(userId: number): string {
+  const payload = Buffer.from(JSON.stringify({ purpose: '2fa', id: userId, exp: Date.now() + 5 * 60_000 })).toString('base64url');
+  return `${payload}.${createHmac('sha256', secret()).update(`2fa:${payload}`).digest('base64url')}`;
+}
+
+export function verifyChallenge(token: string): number | null {
+  const [payload, sig] = String(token).split('.');
+  if (!payload || !sig) return null;
+  const expected = createHmac('sha256', secret()).update(`2fa:${payload}`).digest();
+  const given = Buffer.from(sig, 'base64url');
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  return data.purpose === '2fa' && data.exp > Date.now() ? Number(data.id) : null;
+}
+
+/** Visitor address, passed on by the frontend (the backend itself is not reachable from outside). */
+export const clientIp = (req: { headers: Record<string, unknown> }) => String(req.headers['x-client-ip'] ?? '').slice(0, 60) || undefined;

@@ -28,6 +28,9 @@ const PATHS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   close: 'M6 6l12 12M18 6 6 18',
   chevron: 'm6 9 6 6 6-6',
+  bell: 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20.5a2.2 2.2 0 0 0 4 0',
+  bulb: 'M9 18h6M10 21h4M8 14.5A6 6 0 1 1 16 14.5c-.7.7-1 1.500-1 2.500H9c0-1-.3-1.800-1-2.500z',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   panel: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -105,6 +108,9 @@ export function Sidebar({ groups, admin, user, expanded: initialExpanded }: { gr
                   ))}
                 </ul>
               )}
+              <Link href="/account" onClick={() => setOpen(false)} className={`mt-1 flex items-center gap-3 rounded-2xl px-3 py-2.5 ${active('/account') ? 'bg-foreground font-semibold text-background' : 'hover:bg-subtle'}`}>
+                <Icon name="user" /> My account
+              </Link>
               <div className="mt-3 px-3">
                 <ThemeToggle />
               </div>
@@ -222,6 +228,10 @@ export function UserMenu({ user, admin }: { user: { name: string; role: string; 
               <div className="my-1.5 h-px bg-line" />
             </>
           )}
+          <Link role="menuitem" href="/account" className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${path.startsWith('/account') ? 'bg-subtle font-semibold' : 'hover:bg-subtle'}`}>
+            <Icon name="user" className="h-[18px] w-[18px] text-muted" />
+            My account
+          </Link>
           <a role="menuitem" href="/logout" className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-subtle">
             <Icon name="logout" className="h-[18px] w-[18px] text-muted" />
             Sign out
@@ -243,6 +253,10 @@ const TITLES: [string, string][] = [
   ['/reviews', 'Google Reviews'],
   ['/feedback', 'Guest Feedback'],
   ['/hr', 'Staff & Attendance'],
+  ['/insights', 'Insights'],
+  ['/account', 'My account'],
+  ['/admin/notifications', 'Alerts & Mail'],
+  ['/admin/activity', 'Activity Log'],
   ['/admin/users', 'Users'],
   ['/admin/roles', 'Roles & Access'],
   ['/admin/sources', 'Data Sources'],
