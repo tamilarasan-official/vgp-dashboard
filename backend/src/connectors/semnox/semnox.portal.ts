@@ -83,6 +83,9 @@ export function ssrsRows(text: string): SsrsRow[] {
   return data.map((r) => Object.fromEntries(pairs.map(([h, v]) => [r[h] ?? '', (r[v] ?? '').trim()])));
 }
 
+/** The report opened, but the portal gave no file. Normal for a day that has no bills yet. */
+export class NoReportFile extends Error {}
+
 export class SemnoxPortal {
   private browser: Browser | null = null;
 
@@ -203,7 +206,7 @@ export class SemnoxPortal {
         }
         await sleep(1000);
       }
-      throw new Error(`${site.code}: CSV download timed out`);
+      throw new NoReportFile(`${site.code}: CSV download timed out for ${date}`);
     } finally {
       await this.logout(p);
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);

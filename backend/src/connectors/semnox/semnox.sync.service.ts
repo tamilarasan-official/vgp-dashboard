@@ -3,8 +3,8 @@ import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SyncRunService } from '../../sync/sync-run.service';
-import { addDays, dateRange, istToday, toDbDate } from '../../common/ist-date';
-import { BILL_REPORT, SemnoxPortal, SemnoxSite, semnoxConfigured, semnoxSites, SsrsRow } from './semnox.portal';
+import { addDays, dateRange, istHour, istToday, toDbDate } from '../../common/ist-date';
+import { BILL_REPORT, NoReportFile, SemnoxPortal, SemnoxSite, semnoxConfigured, semnoxSites, SsrsRow } from './semnox.portal';
 
 const MONTHS: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
 
@@ -91,7 +91,16 @@ export class SemnoxSyncService implements OnApplicationBootstrap {
             let read = 0;
             let written = 0;
             for (const d of dateRange(from, to)) {
-              const rows = await portal.report(site, BILL_REPORT, d);
+              const rows = await portal.report(site, BILL_REPORT, d).catch(async (e) => {
+                // Before opening time the new day has no bills and the portal exports nothing. That is only
+                // accepted when an earlier day of this same run worked and today has no bills stored.
+                const early = e instanceof NoReportFile && d === istToday() && d !== from && istHour() < 12;
+                if (early && !(await this.prisma.semnoxSale.count({ where: { propertyCode: site.code, businessDate: toDbDate(d) } }))) {
+                  this.logger.log(`Semnox ${site.code}: no bills yet for ${d}`);
+                  return [];
+                }
+                throw e;
+              });
               read += rows.length;
               written += await this.save(site, d, rows);
             }
