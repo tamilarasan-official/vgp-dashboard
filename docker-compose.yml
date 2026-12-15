@@ -42,6 +42,8 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
       SEMNOX_WW_PORTAL_URL: ${SEMNOX_WW_PORTAL_URL:-}
       SEMNOX_IR_PORTAL_URL: ${SEMNOX_IR_PORTAL_URL:-}
+      # Set to true once VGP grants that login the bill-level report.
+      SEMNOX_WW_BILL_REPORT: ${SEMNOX_WW_BILL_REPORT:-false}
       SEMNOX_PORTAL_USERNAME: ${SEMNOX_PORTAL_USERNAME:-}
       SEMNOX_PORTAL_PASSWORD: ${SEMNOX_PORTAL_PASSWORD:-}
       RETAIL_PORTAL_USERNAME: ${RETAIL_PORTAL_USERNAME:-}
@@ -58,6 +60,7 @@ services:
         # Unique name - "backend" can clash with other apps' containers on Dokploy's shared network.
         aliases:
           - vgp-dashboard-api
+      dokploy-network: {}         # to reach the private Dokploy database (no public port needed)
 
   frontend:
     build: ./frontend
