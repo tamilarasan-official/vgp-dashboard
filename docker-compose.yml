@@ -42,8 +42,8 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
       SEMNOX_WW_PORTAL_URL: ${SEMNOX_WW_PORTAL_URL:-}
       SEMNOX_IR_PORTAL_URL: ${SEMNOX_IR_PORTAL_URL:-}
-      # Set to true once VGP grants that login the bill-level report.
-      SEMNOX_WW_BILL_REPORT: ${SEMNOX_WW_BILL_REPORT:-false}
+      # Report access granted Dec 2026; set to false to skip Wonder World.
+      SEMNOX_WW_BILL_REPORT: ${SEMNOX_WW_BILL_REPORT:-true}
       SEMNOX_PORTAL_USERNAME: ${SEMNOX_PORTAL_USERNAME:-}
       SEMNOX_PORTAL_PASSWORD: ${SEMNOX_PORTAL_PASSWORD:-}
       RETAIL_PORTAL_USERNAME: ${RETAIL_PORTAL_USERNAME:-}

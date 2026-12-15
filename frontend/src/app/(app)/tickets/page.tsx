@@ -57,7 +57,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
 
       {d && !hasWW && (
         <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-700 dark:text-amber-300">
-          Wonder World is not included yet: its Tixera login does not have access to the bill-level report. Ice Rink is live.
+          Wonder World is not included yet: no ticket data has been received from its Tixera portal.
         </p>
       )}
 

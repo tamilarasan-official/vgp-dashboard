@@ -20,7 +20,7 @@ const INFO: Record<string, { tag: SourceKey; how: string }> = {
   greythr: { tag: 'greythr', how: 'API · hourly + nightly' },
   tally: { tag: 'tally', how: 'Tally register Excel upload by the accounts team' },
   thoughtmetrics: { tag: 'tm', how: 'Excel / PDF upload by the feedback team' },
-  semnox: { tag: 'semnox', how: 'Tixera web reports · hourly (Ice Rink; Wonder World awaiting report access)' },
+  semnox: { tag: 'semnox', how: 'Tixera web reports · hourly (Wonder World, Ice Rink)' },
   petpooja_retail: { tag: 'retail', how: 'Petpooja Invoice sales register · hourly' },
   gbp: { tag: 'gbp', how: 'Business Profile API · hourly (connect on the Google Reviews page)' },
 };

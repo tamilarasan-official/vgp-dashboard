@@ -22,8 +22,8 @@ export function semnoxSites(): SemnoxSite[] {
   // run (and the "last synced" time) even if Wonder World is slow or unavailable.
   if (process.env.SEMNOX_IR_PORTAL_URL)
     out.push({ code: 'IR', url: process.env.SEMNOX_IR_PORTAL_URL, billReport: process.env.SEMNOX_IR_BILL_REPORT !== 'false' });
-  // Wonder World's login cannot see the bill-level report yet (VGP has not granted it).
-  // Leave it off until SEMNOX_WW_BILL_REPORT=true, so it does not hang on every run.
+  // Wonder World only runs with SEMNOX_WW_BILL_REPORT=true (the docker-compose default since VGP
+  // granted its login the bill-level report in Dec 2026).
   if (process.env.SEMNOX_WW_PORTAL_URL)
     out.push({ code: 'WW', url: process.env.SEMNOX_WW_PORTAL_URL, billReport: process.env.SEMNOX_WW_BILL_REPORT === 'true' });
   return out;
@@ -116,22 +116,44 @@ export class SemnoxPortal {
     await p.close().catch(() => undefined);
   }
 
-  /** Report IDs differ per site: look the report up by its name in the report menu. */
-  private async findReportId(p: Page, name: string): Promise<string | null> {
-    for (let i = 0; i < 40; i++) {
-      const exists = await p.evaluate((i) => [...document.querySelectorAll('a')].some((a) => (a.getAttribute('href') ?? '').includes(`ReportName${i}'`)), i);
-      if (!exists) break;
+  /**
+   * Report IDs differ per site: look the report up by its name in the report menus. Each menu is
+   * opened through its own link, because the control IDs in it change when Tixera updates the page.
+   */
+  private async findReportId(p: Page, site: SemnoxSite, name: string): Promise<string> {
+    const read = () =>
+      p.evaluate(() => {
+        const links = [...document.querySelectorAll('a')].map((a) => ({ text: (a.textContent ?? '').replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') ?? '' }));
+        return {
+          menus: links.flatMap((l) => {
+            const m = /__doPostBack\('([^']*ReportName\d+)'\s*,\s*'([^']*)'/.exec(l.href);
+            return m ? [{ target: m[1], arg: m[2] }] : [];
+          }),
+          reports: links.flatMap((l) => {
+            const id = /CustomReportViewer\.aspx/i.test(l.href) ? /[?&]ID=(\d+)/i.exec(l.href)?.[1] : undefined;
+            return id ? [{ name: l.text, id }] : [];
+          }),
+        };
+      });
+    const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const seen = new Set<string>();
+    const pick = (reports: { name: string; id: string }[]) => {
+      reports.forEach((r) => seen.add(r.name));
+      return reports.find((r) => norm(r.name) === norm(name))?.id;
+    };
+
+    const home = await read();
+    let id = pick(home.reports);
+    for (const m of id ? [] : home.menus) {
       await Promise.all([
         p.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30_000 }).catch(() => undefined),
-        p.evaluate((i) => (window as any).__doPostBack(`ctl00$ctl13$ReportName${i}`, ''), i),
+        p.evaluate((target, arg) => (window as any).__doPostBack(target, arg), m.target, m.arg),
       ]);
-      const id = await p.evaluate((name) => {
-        const a = [...document.querySelectorAll('a')].find((x) => x.textContent?.trim() === name && /CustomReportViewer\.aspx/i.test(x.getAttribute('href') ?? ''));
-        return a ? (/[?&]ID=(\d+)/.exec(a.getAttribute('href') ?? '')?.[1] ?? null) : null;
-      }, name);
-      if (id) return id;
+      id = pick((await read()).reports);
+      if (id) break;
     }
-    return null;
+    if (!id) throw new Error(`${site.code}: report "${name}" is not available for this login (${home.menus.length} menus, ${seen.size} reports visible)`);
+    return id;
   }
 
   /** Download one report as CSV for business date `date` (00:00 to next day 00:00) and parse it. */
@@ -139,8 +161,7 @@ export class SemnoxPortal {
     const dir = await mkdtemp(join(tmpdir(), 'semnox-'));
     const p = await this.login(site);
     try {
-      const id = await this.findReportId(p, name);
-      if (!id) throw new Error(`${site.code}: report "${name}" is not available for this login`);
+      const id = await this.findReportId(p, site, name);
       const cdp = await p.createCDPSession();
       await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
       await p.goto(new URL(`Parafait/CustomReportViewer.aspx?Report=${id} , Dynamic Report&ID=${id}&name=${name}&type=P`, site.url).href, { waitUntil: 'networkidle2' });
