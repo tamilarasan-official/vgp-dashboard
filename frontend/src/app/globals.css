@@ -17,6 +17,15 @@
   --hatch-a: #e9eaee;
   --hatch-b: #f5f5f7;
   --card-grad: linear-gradient(180deg, #ffffff, #fbfbfc);
+  --coaster-track: #e2531f;
+  --coaster-tie: #8a3a1a;
+  --coaster-support: #d3d8de;
+  --coaster-ghost: #9aa3ad;
+  --coaster-car: #f2a600;
+  --coaster-seat: #257de0;
+  --coaster-flag: #00a383;
+  --coaster-sky: #e3f0fb;
+  --coaster-star: transparent;
   color-scheme: light;
 }
 
@@ -35,6 +44,15 @@
     --hatch-a: #1e1e22;
     --hatch-b: #141417;
     --card-grad: linear-gradient(180deg, #161618, #0f0f11);
+    --coaster-track: #ff6a2b;
+    --coaster-tie: #ffb38a;
+    --coaster-support: #2b2f36;
+    --coaster-ghost: #6b7079;
+    --coaster-car: #ffc233;
+    --coaster-seat: #3d97ff;
+    --coaster-flag: #19d3a7;
+    --coaster-sky: #0e1828;
+    --coaster-star: #cfe3ff;
     color-scheme: dark;
   }
 }
@@ -52,6 +70,15 @@
   --hatch-a: #1e1e22;
   --hatch-b: #141417;
   --card-grad: linear-gradient(180deg, #161618, #0f0f11);
+  --coaster-track: #ff6a2b;
+  --coaster-tie: #ffb38a;
+  --coaster-support: #2b2f36;
+  --coaster-ghost: #6b7079;
+  --coaster-car: #ffc233;
+  --coaster-seat: #3d97ff;
+  --coaster-flag: #19d3a7;
+  --coaster-sky: #0e1828;
+  --coaster-star: #cfe3ff;
   color-scheme: dark;
 }
 

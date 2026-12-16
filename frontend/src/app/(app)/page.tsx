@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CoasterChart, type CoasterDay } from '@/components/coaster-chart';
 import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
 import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
 import { AssistantChat } from './_assistant/assistant-chat';
 import { ExportLinks } from '@/components/export-links';
-import { ArrowUpRight, BarChart, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
+import { ArrowUpRight, Calendar, Card, Donut, Funnel, HBars, Meter, Pill, RangeTabs, RoundLink, Ticks, Tile } from '@/components/ui';
 
 type Fs = { lastSyncedAt: string | null; kpis: { grandTotal: number; gamePlays: number; cardsIssued: number }; daily: { date: string; grandTotal: number }[] };
 type Zoho = {
@@ -67,6 +68,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const hrFrom = r.from > hrTo ? hrTo : r.from;
   // The bar chart shows at least 14 days, ending on the last day of the range.
   const chartFrom = days < 14 ? addDays(r.to, -13) : r.from;
+  // The previous period of the same length as the chart, drawn as the dashed track.
+  const chartDays = Math.round((Date.parse(r.to) - Date.parse(chartFrom)) / 86_400_000) + 1;
+  const pcTo = addDays(chartFrom, -1);
+  const pcFrom = addDays(pcTo, -(chartDays - 1));
   const calMonth = /^\d{4}-\d{2}$/.test(sp.cal ?? '') && `${sp.cal}-01` <= today ? sp.cal! : r.to.slice(0, 7);
 
   const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant, sem, semChart, ret, retChart] = await Promise.all([
@@ -87,6 +92,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     apiGet<Ret>(`/retail/summary?from=${r.from}&to=${r.to}`),
     chartFrom === r.from ? null : apiGet<Ret>(`/retail/summary?from=${chartFrom}&to=${r.to}`),
   ]);
+  const [pcFs, pcFnb, pcSem, pcRet] = await Promise.all([
+    apiGet<Fs>(`/funsquare/summary?from=${pcFrom}&to=${pcTo}`),
+    apiGet<Fnb>(`/petpooja/summary?from=${pcFrom}&to=${pcTo}`),
+    apiGet<Sem>(`/semnox/summary?from=${pcFrom}&to=${pcTo}`),
+    apiGet<Ret>(`/retail/summary?from=${pcFrom}&to=${pcTo}`),
+  ]);
 
   const vel = fs?.kpis.grandTotal ?? 0;
   const velPrev = fsPrev?.kpis.grandTotal ?? 0;
@@ -106,6 +117,24 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   for (let d = chartFrom; d <= r.to; d = addDays(d, 1)) {
     chart.push({ date: d, vel: cFs?.daily.find((x) => x.date === d)?.grandTotal ?? 0, fnb: cFnb?.daily.find((x) => x.date === d)?.sales ?? 0, tix: cSem?.daily.find((x) => x.date === d)?.sales ?? 0, ret: cRet?.daily.find((x) => x.date === d)?.sales ?? 0 });
   }
+  const coaster: CoasterDay[] = chart.map((d, i) => {
+    const pd = addDays(pcFrom, i);
+    const prev = (pcFs?.daily.find((x) => x.date === pd)?.grandTotal ?? 0) + (pcFnb?.daily.find((x) => x.date === pd)?.sales ?? 0) + (pcSem?.daily.find((x) => x.date === pd)?.sales ?? 0) + (pcRet?.daily.find((x) => x.date === pd)?.sales ?? 0);
+    return {
+      date: d.date,
+      label: d.date === today ? 'Today' : fmtDay(d.date).replace(/ \w+$/, (m) => (d.date.endsWith('-01') || i === 0 ? m : '')),
+      value: d.vel + d.fnb + d.tix + d.ret,
+      prev: pcFs || pcFnb || pcSem || pcRet ? prev : null,
+      prevDate: pd,
+      running: d.date === today,
+      parts: [
+        { label: 'Tickets (Semnox)', value: d.tix },
+        { label: 'Velocity Arcade', value: d.vel },
+        { label: 'Food & Beverage', value: d.fnb },
+        { label: 'Retail', value: d.ret },
+      ],
+    };
+  });
   const lastDay = chart[chart.length - 1];
   const prevDay = chart[chart.length - 2];
   const lastTotal = lastDay ? lastDay.vel + lastDay.fnb + lastDay.tix + lastDay.ret : 0;
@@ -160,28 +189,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           </div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted">
             <span className="self-center">{r.label} · {rangeText}</span>
-            <span className="flex items-center gap-1.5">
-              <i className="hatch h-2.5 w-2.5 rounded-sm border border-line" /> Velocity Arcade {fmtINRShort(vel)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-orange-500/70 bg-orange-500/30" /> Food &amp; Beverage {fmtINRShort(fnbSales)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-line" /> Tickets (Semnox) {fmtINRShort(tix)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-amber-500/70" /> Retail {fmtINRShort(retail)}
-            </span>
+            <span>Tickets (Semnox) {fmtINRShort(tix)}</span>
+            <span>Velocity Arcade {fmtINRShort(vel)}</span>
+            <span>Food &amp; Beverage {fmtINRShort(fnbSales)}</span>
+            <span>Retail {fmtINRShort(retail)}</span>
             <span className="sm:ml-auto">
               <ExportLinks from={r.from} to={r.to} />
             </span>
           </div>
           <div className="mt-4">
-            <BarChart
-              height={210}
-              format={fmtINRShort}
-              data={chart.map((d) => ({ label: d.date === today ? 'Today' : fmtDay(d.date).replace(/ \w+$/, (m) => (d.date.endsWith('-01') || d === chart[0] ? m : '')), value: d.vel + d.fnb + d.tix + d.ret, part: d.fnb, title: `${fmtDay(d.date)} · Velocity ${fmtINRShort(d.vel)} · F&B ${fmtINRShort(d.fnb)} · Tickets ${fmtINRShort(d.tix)} · Retail ${fmtINRShort(d.ret)}` }))}
-            />
+            <CoasterChart data={coaster} format={fmtINRShort} prevLabel={`Previous ${chartDays} days`} height={300} />
           </div>
         </Card>
 
