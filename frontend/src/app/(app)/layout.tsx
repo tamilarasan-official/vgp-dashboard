@@ -7,7 +7,7 @@ import { IconName, NavGroup, PageTitle, Sidebar, UserMenu } from './sidebar';
 
 /** Menu, grouped. Each item shows only if the user's role has its permission. */
 const MENU: { title: string; items: { href: string; label: string; icon: IconName; perm: string; tag?: string; pending?: boolean }[] }[] = [
-  { title: '', items: [{ href: '/', label: 'Overview', icon: 'home', perm: 'overview' }, { href: '/insights', label: 'Insights', icon: 'bulb', perm: 'insights' }] },
+  { title: '', items: [{ href: '/', label: 'Overview', icon: 'home', perm: 'overview' }, { href: '/ai-analytics', label: 'AI Analytics', icon: 'sparkle', perm: 'insights', tag: 'New' }, { href: '/insights', label: 'Insights', icon: 'bulb', perm: 'insights' }] },
   {
     title: 'REVENUE',
     items: [

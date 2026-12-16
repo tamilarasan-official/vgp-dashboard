@@ -30,6 +30,7 @@ const PATHS = {
   chevron: 'm6 9 6 6 6-6',
   bell: 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20.5a2.2 2.2 0 0 0 4 0',
   bulb: 'M9 18h6M10 21h4M8 14.5A6 6 0 1 1 16 14.5c-.7.7-1 1.500-1 2.500H9c0-1-.3-1.800-1-2.500z',
+  sparkle: 'M12 3c.5 4.5 2 6.5 6.5 7.5-4.5 1-6 3-6.5 7.5-.5-4.5-2-6.5-6.5-7.5C10 9.5 11.5 7.5 12 3zM19 15c.2 1.6.8 2.3 2.4 2.6-1.6.3-2.2 1-2.4 2.6-.2-1.6-.8-2.3-2.4-2.6 1.6-.3 2.2-1 2.4-2.6z',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   panel: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16',
 } as const;
@@ -254,6 +255,7 @@ const TITLES: [string, string][] = [
   ['/feedback', 'Guest Feedback'],
   ['/hr', 'Staff & Attendance'],
   ['/insights', 'Insights'],
+  ['/ai-analytics', 'AI Analytics'],
   ['/account', 'My account'],
   ['/admin/notifications', 'Alerts & Mail'],
   ['/admin/activity', 'Activity Log'],

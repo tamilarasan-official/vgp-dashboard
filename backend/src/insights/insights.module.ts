@@ -9,12 +9,13 @@ import { FeedbackService } from './feedback.service';
 import { AlertsController, InsightsController, NotificationsController } from './insights.controller';
 import { InsightsService } from './insights.service';
 import { MonitorService } from './monitor.service';
+import { PropertyService } from './property.service';
 import { RevenueService } from './revenue.service';
 
 @Module({
   imports: [PetpoojaModule, ZohoModule, GreythrModule, GbpModule],
   controllers: [InsightsController, NotificationsController, AlertsController],
-  providers: [RevenueService, InsightsService, FeedbackService, MonitorService, DigestService, ExportService],
+  providers: [RevenueService, InsightsService, FeedbackService, MonitorService, DigestService, ExportService, PropertyService],
   exports: [FeedbackService, InsightsService, RevenueService],
 })
 export class InsightsModule {}

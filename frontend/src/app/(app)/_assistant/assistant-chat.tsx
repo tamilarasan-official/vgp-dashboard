@@ -97,7 +97,7 @@ function Answer({ text }: { text: string }) {
   return <div className="text-[13px] leading-relaxed text-muted">{out}</div>;
 }
 
-export function AssistantChat({ enabled }: { enabled: boolean }) {
+export function AssistantChat({ enabled, suggestions = SUGGESTIONS, context, placeholder = 'Ask about revenue, outlets, leads, staff…' }: { enabled: boolean; suggestions?: string[]; context?: string; placeholder?: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -116,7 +116,7 @@ export function AssistantChat({ enabled }: { enabled: boolean }) {
     const history = turns;
     setTurns([...history, { role: 'user', text: question }]);
     start(async () => {
-      const r = await askAssistant(question, history);
+      const r = await askAssistant(context ? `${context} ${question}` : question, history);
       if (r.ok) setTurns((t) => [...t, { role: 'assistant', text: r.answer }]);
       else {
         setError(r.error);
@@ -157,7 +157,7 @@ export function AssistantChat({ enabled }: { enabled: boolean }) {
 
       {turns.length === 0 && enabled && (
         <div className="mb-3 flex flex-wrap gap-1.5">
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <button key={s} type="button" onClick={() => send(s)} disabled={pending} className="rounded-full border border-line px-3 py-1.5 text-left text-xs text-muted hover:border-accent/50 hover:text-foreground">
               {s}
             </button>
@@ -179,7 +179,7 @@ export function AssistantChat({ enabled }: { enabled: boolean }) {
           onChange={(e) => setQ(e.target.value)}
           disabled={!enabled || pending}
           maxLength={1000}
-          placeholder={enabled ? 'Ask about revenue, outlets, leads, staff…' : 'Assistant not set up yet (needs an Anthropic API key)'}
+          placeholder={enabled ? placeholder : 'Assistant not set up yet (needs an Anthropic API key)'}
           className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted/70 disabled:cursor-not-allowed"
         />
         {turns.length > 0 && !pending && (

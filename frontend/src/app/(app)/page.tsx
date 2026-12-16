@@ -256,7 +256,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </span>
           }
           right={
-            <RoundLink href="/crm" title="Leads & Calls">
+            <RoundLink href="/ai-analytics" title="AI Analytics">
               <ArrowUpRight />
             </RoundLink>
           }

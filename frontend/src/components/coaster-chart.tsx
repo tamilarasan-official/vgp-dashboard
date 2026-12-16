@@ -273,8 +273,8 @@ export function CoasterChart({ data, prevLabel, height = 280 }: { data: CoasterD
             <g>
               {lastTrack && <line x1={lastTrack[0]} y1={lastTrack[1]} x2={tx} y2={ty} stroke="var(--coaster-track)" strokeWidth={2} strokeDasharray="2 4" />}
               <circle cx={tx} cy={ty} r={5} fill="var(--card)" stroke="var(--coaster-track)" strokeWidth={2.5} />
-              <text x={tx} y={ty - 12} textAnchor="end" fontSize={11} fill="var(--muted)">
-                today so far
+              <text x={tx - 4} y={ty - 16} textAnchor="end" fontSize={11} fill="var(--muted)" stroke="var(--card)" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+                today so far · {format(run.value)}
               </text>
             </g>
           );

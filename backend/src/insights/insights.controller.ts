@@ -12,6 +12,7 @@ import { ExportService } from './export.service';
 import { FeedbackService } from './feedback.service';
 import { InsightsService } from './insights.service';
 import { MonitorService } from './monitor.service';
+import { PropertyService } from './property.service';
 
 type Req_ = { user: RequestUser; headers: Record<string, unknown> };
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
@@ -25,7 +26,16 @@ export class InsightsController {
     private readonly feedback: FeedbackService,
     private readonly exporter: ExportService,
     private readonly audit: AuditService,
+    private readonly properties: PropertyService,
   ) {}
+
+  /** AI Analytics page: Wonder World, Ice Rink and Velocity, each with its morning briefing. */
+  @Get('properties')
+  @Perm('insights')
+  propertyOverview(@Query('from') from: string, @Query('to') to: string) {
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to) throw new BadRequestException('from/to must be YYYY-MM-DD');
+    return this.properties.overview(from, to);
+  }
 
   @Get('outlook')
   @Perm('insights')
