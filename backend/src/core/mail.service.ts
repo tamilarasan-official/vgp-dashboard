@@ -67,15 +67,13 @@ export class MailService {
       throw new Error('Mail is not set up yet');
     }
     try {
-      // Bcc, so recipients do not see each other's addresses.
-      await this.tx().sendMail({
-        from: { name: 'VGP Dashboard', address: this.sender() },
-        to: this.sender(),
-        bcc: to,
-        subject,
-        html,
-        text: html.replace(/<(style|head)[\s\S]*?<\/\1>/g, '').replace(/<\/(p|tr|h1|li|div)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim(),
-      });
+      // One mail per person, addressed to them (no Bcc-to-self: spam filters dislike it, and
+      // recipients still do not see each other's addresses).
+      const text = html.replace(/<(style|head)[\s\S]*?<\/\1>/g, '').replace(/<\/(p|tr|h1|li|div)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+      const tx = this.tx();
+      for (const addr of to) {
+        await tx.sendMail({ from: { name: 'VGP Dashboard', address: this.sender() }, to: addr, replyTo: this.sender(), subject, html, text });
+      }
       await log('sent');
       return to.length;
     } catch (e) {

@@ -36,7 +36,8 @@ function decrypt(blob: string) {
 export class GbpClient {
   private readonly logger = new Logger(GbpClient.name);
   private access: { token: string; until: number } | null = null;
-  private reviewsApi: 'v1alpha' | 'v4' = 'v1alpha';
+  /** Until when to skip v1alpha after it failed; it is tried again after that (Google can grant it later). */
+  private v4Until = 0;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -165,13 +166,13 @@ export class GbpClient {
    */
   async reviews(account: string, location: string, since: Date | null): Promise<{ reviews: GbpReviewIn[]; total: number | null; average: number | null }> {
     try {
-      return this.reviewsApi === 'v1alpha' ? await this.reviewsV1(location, since) : await this.reviewsV4(account, location, since);
+      return Date.now() >= this.v4Until ? await this.reviewsV1(location, since) : await this.reviewsV4(account, location, since);
     } catch (e) {
       const status = (e as { status?: number }).status;
       // 429 here is a zero "requests per minute" quota (v1alpha not granted to this project), not a burst.
-      if (this.reviewsApi === 'v1alpha' && (status === 403 || status === 404 || status === 429)) {
+      if (Date.now() >= this.v4Until && (status === 403 || status === 404 || status === 429)) {
         this.logger.warn(`Reviews API v1alpha unavailable (${status}); using My Business v4`);
-        this.reviewsApi = 'v4';
+        this.v4Until = Date.now() + 30 * 60_000;
         return this.reviewsV4(account, location, since);
       }
       throw e;
