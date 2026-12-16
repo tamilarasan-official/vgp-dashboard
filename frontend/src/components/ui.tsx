@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { CardShell } from './card-shell';
+import { DetailTable, share } from './detail-table';
 
 /* Shared dashboard building blocks (server components, plain SVG/CSS charts, no chart library).
    Style: dark "device" design - rounded 26px cards, hatched bar tracks, pill tabs. */
@@ -209,7 +210,23 @@ export function BarChart({ data, format, color, height = 200, highlight = 'max' 
           ))}
         </div>
       </div>
+      <div className="col-span-2">
+        <BarDetail data={data} format={format} />
+      </div>
     </div>
+  );
+}
+
+function BarDetail({ data, format }: { data: { label: string; value: number; title?: string; part?: number }[]; format: (v: number) => string }) {
+  const total = data.reduce((a, d) => a + d.value, 0);
+  const avg = data.length ? total / data.length : 0;
+  const hasTitle = data.some((d) => d.title && d.title !== d.label);
+  return (
+    <DetailTable
+      columns={[{ label: 'Item' }, { label: 'Value', num: true }, { label: 'Share', num: true }, { label: 'vs average', num: true }, ...(hasTitle ? [{ label: 'Breakdown' }] : [])]}
+      rows={data.map((d) => [d.label, format(d.value), share(d.value, total), avg ? `${d.value >= avg ? '+' : '−'}${Math.abs(((d.value - avg) / avg) * 100).toFixed(0)}%` : '–', ...(hasTitle ? [<span key="t" className="text-muted">{d.title}</span>] : [])])}
+      total={['Total', format(total), '100%', `avg ${format(avg)}`, ...(hasTitle ? [''] : [])]}
+    />
   );
 }
 
@@ -221,7 +238,7 @@ export function HBars({ rows, format, color = 'linear-gradient(90deg,#6ea8fe,#a7
   return (
     <ul className="space-y-3">
       {list.map((r) => (
-        <li key={r.label} className="text-[13px]">
+        <li key={r.label} className="text-[13px] conly">
           <div className="flex justify-between gap-3">
             <span className="truncate">
               {r.label}
@@ -234,6 +251,14 @@ export function HBars({ rows, format, color = 'linear-gradient(90deg,#6ea8fe,#a7
           </div>
         </li>
       ))}
+      <li className="list-none">
+        <DetailTable
+          columns={[{ label: 'Item' }, ...(rows.some((r) => r.sub) ? [{ label: 'Note' }] : []), { label: 'Value', num: true }, { label: 'Share', num: true }]}
+          rows={rows.map((r) => [r.label, ...(rows.some((x) => x.sub) ? [<span key="s" className="text-muted">{r.sub ?? ''}</span>] : []), format(r.value), share(r.value, rows.reduce((a, x) => a + x.value, 0))])}
+          total={['Total', ...(rows.some((r) => r.sub) ? [''] : []), format(rows.reduce((a, x) => a + x.value, 0)), '100%']}
+          note={rows.length > limit ? `All ${rows.length} rows (the card shows the top ${limit}).` : undefined}
+        />
+      </li>
     </ul>
   );
 }
@@ -280,6 +305,13 @@ export function Donut({ items, center, centerSub, format }: { items: { label: st
           );
         })}
       </ul>
+      <div className="sm:col-span-2">
+        <DetailTable
+          columns={[{ label: 'Item' }, { label: 'Value', num: true }, { label: 'Share', num: true }]}
+          rows={[...items].sort((a, b) => b.value - a.value).map((it) => [it.label, it.pending ?? format(it.value), it.pending ? 'soon' : share(it.value, total)])}
+          total={['Total', format(total), '100%']}
+        />
+      </div>
     </div>
   );
 }
@@ -301,6 +333,10 @@ export function Funnel({ steps }: { steps: { label: string; value: number }[] })
           <span className="text-right text-xs text-muted tabular-nums">{i === 0 ? '100%' : `${steps[i - 1].value ? ((s.value / steps[i - 1].value) * 100).toFixed(1) : '0'}%`}</span>
         </div>
       ))}
+      <DetailTable
+        columns={[{ label: 'Step' }, { label: 'Count', num: true }, { label: 'From step before', num: true }, { label: 'Dropped', num: true }, { label: 'From first step', num: true }]}
+        rows={steps.map((s, i) => [s.label, s.value.toLocaleString('en-IN'), i === 0 ? '100%' : share(s.value, steps[i - 1].value), i === 0 ? '–' : Math.max(0, steps[i - 1].value - s.value).toLocaleString('en-IN'), share(s.value, steps[0]?.value ?? 0)])}
+      />
     </div>
   );
 }

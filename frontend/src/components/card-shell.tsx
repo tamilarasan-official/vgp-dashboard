@@ -48,6 +48,7 @@ export function CardShell({ head, children, className = '', base = 'surface roun
       {open && <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden />}
       <section
         id={id}
+        data-expanded={open || undefined}
         role={open ? 'dialog' : undefined}
         aria-modal={open || undefined}
         aria-label={open ? label : undefined}

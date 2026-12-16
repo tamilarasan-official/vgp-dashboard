@@ -313,6 +313,66 @@ export function CoasterChart({ data, prevLabel, height = 280 }: { data: CoasterD
         <rect x={P.l} y={0} width={g.pw} height={H - P.b} fill="transparent" style={{ cursor: 'pointer' }} />
       </svg>
 
+      {/* full table, shown when the card is expanded */}
+      <div className="xonly mt-6 border-t border-line pt-5">
+        <h3 className="mb-2 text-[13px] font-medium text-muted">Day by day</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-[13px] tabular-nums">
+            <thead>
+              <tr className="text-[11.5px] uppercase tracking-wide text-muted">
+                <th className="border-b border-line pb-2 pr-4 text-left font-medium">Day</th>
+                {data[0]?.parts.map((p) => (
+                  <th key={p.label} className="border-b border-line pb-2 pr-4 text-right font-medium">
+                    {p.label}
+                  </th>
+                ))}
+                <th className="border-b border-line pb-2 pr-4 text-right font-medium">Total</th>
+                <th className="border-b border-line pb-2 pr-4 text-right font-medium">{prevLabel}</th>
+                <th className="border-b border-line pb-2 text-right font-medium">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((d) => {
+                const c = d.prev ? ((d.value - d.prev) / d.prev) * 100 : null;
+                return (
+                  <tr key={d.date} className={`border-b border-line/60 hover:bg-subtle/60 ${[0, 6].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay()) ? 'bg-subtle/40' : ''}`}>
+                    <td className="py-2 pr-4">
+                      {dayName(d.date)}
+                      {d.running ? <span className="text-muted"> · so far</span> : ''}
+                    </td>
+                    {d.parts.map((p) => (
+                      <td key={p.label} className="py-2 pr-4 text-right">
+                        {inr(p.value)}
+                      </td>
+                    ))}
+                    <td className="py-2 pr-4 text-right font-medium">{inr(d.value)}</td>
+                    <td className="py-2 pr-4 text-right text-muted">
+                      {d.prev == null ? '–' : inr(d.prev)}
+                      {d.prevDate ? <span className="ml-1 text-[11px]">({dayName(d.prevDate)})</span> : null}
+                    </td>
+                    <td className={`py-2 text-right ${c == null || d.running ? 'text-muted' : c >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{c == null || d.running ? '–' : `${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(0)}%`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="font-semibold">
+                <td className="pt-2.5 pr-4">Total</td>
+                {data[0]?.parts.map((p, j) => (
+                  <td key={p.label} className="pt-2.5 pr-4 text-right">
+                    {inr(data.reduce((a, d) => a + (d.parts[j]?.value ?? 0), 0))}
+                  </td>
+                ))}
+                <td className="pt-2.5 pr-4 text-right">{inr(data.reduce((a, d) => a + d.value, 0))}</td>
+                <td className="pt-2.5 pr-4 text-right text-muted">{inr(data.reduce((a, d) => a + (d.prev ?? 0), 0))}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="mt-2 text-[11.5px] text-muted">Weekends are shaded.</p>
+      </div>
+
       {hover && h && (
         <div
           className="pointer-events-none absolute z-10 min-w-[210px] rounded-xl border border-line bg-card px-3 py-2.5 text-[12px] shadow-xl"

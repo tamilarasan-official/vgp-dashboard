@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CoasterChart, type CoasterDay } from '@/components/coaster-chart';
+import { DetailTable } from '@/components/detail-table';
 import { apiGet, can, fmtDateTime, fmtINR, fmtINRShort, fmtInt, getMe, pctChange } from '@/lib/api';
 import { addDays, fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
 import { AssistantChat } from './_assistant/assistant-chat';
@@ -18,7 +19,8 @@ type Zoho = {
 type Hr = {
   lastSyncedAt: string | null;
   kpis: { activeEmployees: number; attendanceRate: number; lateIns: number; joiners: number; leavers: number };
-  byGroup: { code: string; name: string; employees: number; rate: number }[];
+  byGroup: { code: string; name: string; employees: number; rate: number; present: number; absent: number; leave: number; late: number }[];
+  byShift?: { shift: string; group: string; employees: number; rate: number; absent: number; late: number; avgInTime: string | null }[];
   daily: { date: string; present: number; absent: number; leave: number }[];
 };
 type Mix = { label: string; sales: number; bills: number };
@@ -475,6 +477,17 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <p className="mt-3 text-xs text-muted">
             {fmtInt(hr?.kpis.activeEmployees ?? 0)} staff · {fmtInt(hr?.kpis.lateIns ?? 0)} late ins · till {fmtDay(hrTo)}
           </p>
+          <DetailTable
+            title={`By area · ${fmtDay(hrFrom)} – ${fmtDay(hrTo)}`}
+            columns={[{ label: 'Area' }, { label: 'Staff', num: true }, { label: 'Present (days)', num: true }, { label: 'Absent', num: true }, { label: 'Leave', num: true }, { label: 'Late ins', num: true }, { label: 'Attendance', num: true }]}
+            rows={(hr?.byGroup ?? []).filter((g) => g.employees).map((g) => [g.name, fmtInt(g.employees), fmtInt(g.present), fmtInt(g.absent), fmtInt(g.leave), fmtInt(g.late), pct(g.rate)])}
+            note="Attendance = present days ÷ (present + absent + leave). Weekly offs are left out."
+          />
+          <DetailTable
+            title="By shift"
+            columns={[{ label: 'Shift' }, { label: 'Area' }, { label: 'Staff', num: true }, { label: 'Absent', num: true }, { label: 'Late ins', num: true }, { label: 'Usual in-time', num: true }, { label: 'Attendance', num: true }]}
+            rows={(hr?.byShift ?? []).map((x) => [x.shift, PROP_NAME[x.group] ?? x.group, fmtInt(x.employees), fmtInt(x.absent), fmtInt(x.late), x.avgInTime ?? '–', pct(x.rate)])}
+          />
         </Card>
         <Card title="Uploads" sources={['tally', 'tm']}>
           <ul className="space-y-3 text-[13px]">

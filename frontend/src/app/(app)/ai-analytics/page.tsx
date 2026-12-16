@@ -6,6 +6,7 @@ import { CoasterChart, type CoasterDay } from '@/components/coaster-chart';
 import { CardShell } from '@/components/card-shell';
 import { RangeTabs } from '@/components/ui';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { DetailTable } from '@/components/detail-table';
 import { AssistantChat } from '../_assistant/assistant-chat';
 
 type Brief = { headline: string; good: string[]; watch: string[]; next: string[]; from: string; to: string; day: string; source: string };
@@ -329,6 +330,21 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
           ) : !sel.google ? (
             <p className="mt-3 rounded-2xl bg-subtle px-3.5 py-3 text-[13px] text-muted">The Google profile is not verified yet, so its reviews can’t be read. Once verified, they appear here.</p>
           ) : null}
+          {sel.survey && (
+            <>
+              <DetailTable
+                title="Every complaint theme in the survey"
+                columns={[{ label: 'Theme' }, { label: 'Mentions', num: true }, { label: 'What visitors say' }]}
+                rows={sel.survey.themes.map((t) => [t.theme, t.mentions, <span key="s" className="text-muted">{t.summary}</span>])}
+              />
+              <DetailTable
+                title="Highest-rated parts of the visit"
+                columns={[{ label: 'Question' }, { label: 'Average', num: true }]}
+                rows={sel.survey.ratings.map((x) => [x.question, `${x.average.toFixed(1)} / ${x.outOf}`])}
+                note={`From ${sel.survey.fileName}.`}
+              />
+            </>
+          )}
         </CardShell>
       </div>
 

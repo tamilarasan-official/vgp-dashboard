@@ -141,3 +141,8 @@ body {
 .vgp-rise { animation: vgp-rise .45s cubic-bezier(.2, .8, .2, 1); }
 @keyframes vgp-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .vgp-rise { animation: none; } .vgp-ticket .vgp-hole { transition: none; } }
+
+/* Expanded cards: extra detail appears, compact-only bits hide. */
+.xonly { display: none; }
+[data-expanded] .xonly { display: block; }
+[data-expanded] .conly { display: none; }
