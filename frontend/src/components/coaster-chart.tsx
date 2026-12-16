@@ -16,6 +16,14 @@ export type CoasterDay = {
 const W = 1000;
 const P = { l: 56, r: 18, t: 58, b: 30 };
 
+/** Same as fmtINRShort in lib/api (that file is server-only, and functions cannot be passed in from a server page). */
+const format = (v: number) => {
+  const a = Math.abs(v);
+  if (a >= 1e7) return `₹${(v / 1e7).toFixed(2)} Cr`;
+  if (a >= 1e5) return `₹${(v / 1e5).toFixed(1)} L`;
+  if (a >= 1e3) return `₹${(v / 1e3).toFixed(1)} K`;
+  return `₹${Math.round(v)}`;
+};
 const inr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN');
 const dayName = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -52,7 +60,7 @@ function niceStep(max: number) {
  * Revenue as a roller-coaster ride: the track height is each day's revenue, a car rides to the
  * day under the pointer, the previous period is a faint dashed track. Reads exactly like a line chart.
  */
-export function CoasterChart({ data, format, prevLabel, height = 280 }: { data: CoasterDay[]; format: (v: number) => string; prevLabel: string; height?: number }) {
+export function CoasterChart({ data, prevLabel, height = 280 }: { data: CoasterDay[]; prevLabel: string; height?: number }) {
   const H = height;
   const n = data.length;
   const trackPath = useRef<SVGPathElement>(null);

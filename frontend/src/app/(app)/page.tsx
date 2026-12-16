@@ -198,7 +198,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </span>
           </div>
           <div className="mt-4">
-            <CoasterChart data={coaster} format={fmtINRShort} prevLabel={`Previous ${chartDays} days`} height={300} />
+            <CoasterChart data={coaster} prevLabel={`Previous ${chartDays} days`} height={300} />
           </div>
         </Card>
 
