@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CardShell } from './card-shell';
 
 /* Shared dashboard building blocks (server components, plain SVG/CSS charts, no chart library).
    Style: dark "device" design - rounded 26px cards, hatched bar tracks, pill tabs. */
@@ -24,21 +25,22 @@ export function SourceTag({ s }: { s: SourceKey }) {
 }
 
 export function Card({ title, sources, right, children, className = '' }: { title?: React.ReactNode; sources?: SourceKey[]; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={`surface min-w-0 rounded-[26px] border border-line p-5 lg:p-6 ${className}`}>
-      {(title || right) && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {title && <h2 className="text-[19px] font-normal leading-tight">{title}</h2>}
-            {sources?.map((s) => (
-              <SourceTag key={s} s={s} />
-            ))}
-          </div>
-          {right}
+  const head =
+    title || right ? (
+      <>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {title && <h2 className="text-[19px] font-normal leading-tight">{title}</h2>}
+          {sources?.map((s) => (
+            <SourceTag key={s} s={s} />
+          ))}
         </div>
-      )}
+        {right}
+      </>
+    ) : null;
+  return (
+    <CardShell head={head} className={className} label={typeof title === 'string' ? title : 'this card'}>
       {children}
-    </section>
+    </CardShell>
   );
 }
 

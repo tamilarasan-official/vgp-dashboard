@@ -3,7 +3,9 @@ import { apiGet, can, fmtINRShort } from '@/lib/api';
 import { fmtDay, istToday, RANGES, resolveRange } from '@/lib/dates';
 import { requirePerm } from '@/lib/guard';
 import { CoasterChart, type CoasterDay } from '@/components/coaster-chart';
+import { CardShell } from '@/components/card-shell';
 import { RangeTabs } from '@/components/ui';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { AssistantChat } from '../_assistant/assistant-chat';
 
 type Brief = { headline: string; good: string[]; watch: string[]; next: string[]; from: string; to: string; day: string; source: string };
@@ -14,6 +16,8 @@ type Prop = {
   total: number;
   prevTotal: number;
   change: number | null;
+  comparable: boolean;
+  historyFrom: string | null;
   parts: { label: string; value: number }[];
   daily: { date: string; value: number; prev: number | null; prevDate: string | null; running: boolean; tickets: number; fnb: number; retail: number }[];
   best: { date: string; value: number } | null;
@@ -24,7 +28,7 @@ type Prop = {
   survey: { fileName: string; from: string | null; to: string | null; responses: number; nps: number | null; ratings: { question: string; average: number; outOf: number }[]; themes: { theme: string; mentions: number; summary: string }[] } | null;
   brief: Brief | null;
 };
-type Data = { from: string; to: string; prevFrom: string; prevTo: string; today: string; fnb: { outlets: number; mapped: number }; properties: Prop[]; writing: boolean };
+type Data = { from: string; to: string; prevFrom: string; prevTo: string; today: string; briefFrom: string; briefTo: string; fnb: { outlets: number; mapped: number }; properties: Prop[]; writing: string[] };
 
 const COLOR = { WW: ['var(--p-ww)', 'var(--p-ww-wash)'], IR: ['var(--p-ir)', 'var(--p-ir-wash)'], VEL: ['var(--p-vel)', 'var(--p-vel-wash)'] } as const;
 const ASKS = {
@@ -115,7 +119,7 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
     <main className="space-y-4 p-4 pt-0 lg:p-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-xl text-[13px] text-muted">
-          Pick a property. Every morning the AI reads its numbers, Google reviews and survey feedback, and writes what matters. <span className="font-mono">{rangeText}</span> vs the {days} days before.
+          Pick a property and a period. The AI reads that period’s numbers, Google reviews and survey feedback, and writes what matters. <span className="font-mono">{rangeText}</span> vs the {days} days before.
         </p>
         <RangeTabs ranges={RANGES} current={r.key} base="/ai-analytics" extra={{ p: sel.code }} />
       </div>
@@ -145,9 +149,19 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
                 <span className="vgp-hole absolute left-1/2 top-4 -ml-[7px] h-3.5 w-3.5 rounded-full bg-background" />
                 <b className={`font-mono text-[21px] font-semibold tracking-tighter ${tone(p.change)}`}>{p.change == null ? '—' : sign(p.change)}</b>
                 <small className="text-center text-[10.5px] leading-tight text-muted">
-                  vs the {days}
-                  <br />
-                  days before
+                  {p.comparable ? (
+                    <>
+                      vs the {days}
+                      <br />
+                      days before
+                    </>
+                  ) : (
+                    <>
+                      history starts
+                      <br />
+                      {p.historyFrom ? fmtDay(p.historyFrom) : 'later'}
+                    </>
+                  )}
                 </small>
               </div>
             </Link>
@@ -159,7 +173,7 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
       <section key={`b${sel.code}`} className="vgp-rise grid gap-8 rounded-[24px] border border-line bg-card p-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:p-8" style={{ ['--p' as string]: pc, ['--wash' as string]: wash }}>
         <div>
           <Eyebrow dot>
-            {sel.brief ? `Morning read · ${sel.name} · ${fmtDay(sel.brief.from)} – ${fmtDay(sel.brief.to)}` : `Morning read · ${sel.name}`}
+            AI read · {sel.name} · {d.briefTo >= d.briefFrom ? `${fmtDay(d.briefFrom)}${d.briefFrom !== d.briefTo ? ` – ${fmtDay(d.briefTo)}` : ''}` : rangeText}
           </Eyebrow>
           {sel.brief ? (
             <>
@@ -189,13 +203,20 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
                 ))}
               </div>
               <p className="mt-4 text-[11.5px] text-muted">
-                Written {sel.brief.day === today ? 'this morning' : `on ${fmtDay(sel.brief.day)}`} {sel.brief.source === 'ai' ? 'by AI from the dashboard’s totals' : 'from the dashboard’s totals (AI not available)'} · covers {fmtDay(sel.brief.from)} – {fmtDay(sel.brief.to)}, against the same days last month.
-                {d.writing && sel.brief.day !== today ? ' Today’s read is being written – refresh in a minute.' : ''}
+                Written {sel.brief.day === today ? 'today' : `on ${fmtDay(sel.brief.day)}`} {sel.brief.source === 'ai' ? 'by AI from the dashboard’s totals' : 'from the dashboard’s totals (the AI could not write it; it tries again within the hour)'} · covers {fmtDay(sel.brief.from)}
+                {sel.brief.from !== sel.brief.to ? ` – ${fmtDay(sel.brief.to)}` : ''}
+                {sel.comparable ? `, against the ${days} days before` : ', no earlier period to compare with'}
+                {d.to >= today ? ' (today is left out until it is over)' : ''}.
               </p>
             </>
           ) : (
             <div className="mt-4 rounded-2xl border border-dashed border-line p-5 text-[14px] text-muted">
-              {d.writing ? `The AI is writing the first morning read for ${sel.name}. Refresh this page in a minute.` : 'The morning read needs an Anthropic API key on the server. The numbers on this page work without it.'}
+              {d.briefTo < d.briefFrom
+                ? 'The AI read needs at least one finished day. Pick Yesterday or a longer period.'
+                : d.writing.includes(sel.code)
+                  ? `The AI is reading ${sel.name}’s figures for ${fmtDay(d.briefFrom)}${d.briefFrom !== d.briefTo ? ` – ${fmtDay(d.briefTo)}` : ''}. This page updates by itself in a few seconds.`
+                  : 'The AI read needs an Anthropic API key on the server. The numbers on this page work without it.'}
+              {d.writing.includes(sel.code) && <AutoRefresh seconds={12} />}
             </div>
           )}
         </div>
@@ -203,7 +224,7 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
         <div className="grid content-start">
           <Eyebrow>The numbers · {rangeText}</Eyebrow>
           <div className="mt-1.5">
-            <Row label="Revenue" value={fmtINRShort(sel.total)} note={sign(sel.change) || undefined} noteClass={tone(sel.change)} />
+            <Row label="Revenue" value={fmtINRShort(sel.total)} note={sel.comparable ? sign(sel.change) || undefined : 'no earlier data'} noteClass={tone(sel.change)} />
             {sel.parts.map((p) => (
               <Row key={p.label} label={`· ${p.label}`} value={p.label === 'Food & Beverage' && !d.fnb.mapped ? '—' : fmtINRShort(p.value)} note={p.label === 'Food & Beverage' && d.fnb.mapped < d.fnb.outlets ? `${d.fnb.mapped}/${d.fnb.outlets} outlets mapped` : undefined} />
             ))}
@@ -244,15 +265,25 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
       </section>
 
       <div key={`p${sel.code}`} className="vgp-rise grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" style={{ ['--p' as string]: pc }}>
-        <section className="rounded-[24px] border border-line bg-card p-5 lg:p-6">
-          <h2 className={`${DISPLAY} text-[18px] font-semibold tracking-tight`}>Day by day</h2>
-          <p className="mb-2 text-[12.5px] text-muted">The track is this period; the dashed line is the {days} days before. Point at a day for the split.</p>
+        <CardShell
+          base="rounded-[24px] border border-line bg-card p-5 lg:p-6"
+          label="Day by day"
+          head={
+            <div>
+              <h2 className={`${DISPLAY} text-[18px] font-semibold tracking-tight`}>Day by day</h2>
+              <p className="text-[12.5px] text-muted">The track is this period; the dashed line is the {days} days before. Point at a day for the split.</p>
+            </div>
+          }
+        >
           <CoasterChart data={coaster} prevLabel={`Previous ${days} days`} height={300} />
-        </section>
+        </CardShell>
 
-        <section className="rounded-[24px] border border-line bg-card p-5 lg:p-6">
-          <h2 className={`${DISPLAY} text-[18px] font-semibold tracking-tight`}>What visitors say</h2>
-          <p className="mb-3 text-[12.5px] text-muted">
+        <CardShell
+          base="rounded-[24px] border border-line bg-card p-5 lg:p-6"
+          label="What visitors say"
+          head={<h2 className={`${DISPLAY} text-[18px] font-semibold tracking-tight`}>What visitors say</h2>}
+        >
+          <p className="-mt-2 mb-3 text-[12.5px] text-muted">
             {sel.survey ? `Survey ${sel.survey.from ? `${fmtDay(sel.survey.from)} – ${fmtDay(sel.survey.to ?? sel.survey.from)}` : ''} · ${sel.survey.responses} responses` : 'No survey uploaded for this property yet'}
             {sel.google ? ' · Google' : ''}
           </p>
@@ -298,7 +329,7 @@ export default async function AiAnalyticsPage({ searchParams }: { searchParams: 
           ) : !sel.google ? (
             <p className="mt-3 rounded-2xl bg-subtle px-3.5 py-3 text-[13px] text-muted">The Google profile is not verified yet, so its reviews can’t be read. Once verified, they appear here.</p>
           ) : null}
-        </section>
+        </CardShell>
       </div>
 
       <section key={`a${sel.code}`} className="rounded-[24px] border border-line bg-card p-5 lg:p-6" style={{ ['--p' as string]: pc }}>
