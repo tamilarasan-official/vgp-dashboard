@@ -114,6 +114,8 @@
 }
 
 body {
+  /* headings on the AI pages: the dashboard's own font (no extra download at build time) */
+  --font-display: var(--font-geist-sans), Arial, sans-serif;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
