@@ -10,7 +10,7 @@ export const THEMES = {
   food: 'Food quality & service',
   price: 'Prices & value',
   queue: 'Waiting time & queues',
-  rides: 'Rides closed or not working',
+  rides: 'Rides, games & equipment not working',
   water: 'Water & pool quality',
   safety: 'Safety & injuries',
   booking: 'Tickets, booking & payment',
@@ -42,10 +42,21 @@ export const redact = (s: string) =>
     .slice(0, 600);
 
 export type Rating = { question: string; average: number; outOf: number; answers: number };
+/** A multiple-choice question: issue = "what went wrong", wish = "what would bring you back", info = who the visitor is. */
+export type Choice = { question: string; kind: 'issue' | 'wish' | 'info'; answers: number; options: { label: string; count: number; none: boolean }[] };
+export type Survey = { comments: string[]; wishes: string[]; ratings: Rating[]; choices: Choice[]; nps: number | null; rows: number };
 
-export function readSurvey(sheets: Sheet[]): { comments: string[]; ratings: Rating[]; nps: number | null; rows: number } {
+const WISH = /come back|visit again|return|would make|make you|wish|would like|like to see|want(ed)? (to see|more)|should (add|have)|add|suggest|improve|recommendation for|next time|more of/i;
+const ISSUE = /issue|problem|complain|dislike|liked least|least|disappoint|went wrong|faced|difficult|bad|negative|concern/i;
+/** Answers that say "nothing to report". */
+export const NONE = /^(no+|none|nil|nothing( (at all|to (say|add|complain)))?|n\/?a|na|not applicable|no (issues?|problems?|complaints?|comments?)( faced| at all)?|nothing much|all (good|fine)|everything (was )?(good|fine|great|perfect)|-+|\.+)$/i;
+const splitMulti = (t: string) => t.split(/\s*[;,]\s*/).map((x) => x.trim()).filter(Boolean);
+
+export function readSurvey(sheets: Sheet[]): Survey {
   const comments: string[] = [];
+  const wishes: string[] = [];
   const ratings: Rating[] = [];
+  const choices: Choice[] = [];
   let nps: number | null = null;
   let rows = 0;
   for (const sh of sheets) {
@@ -56,7 +67,7 @@ export function readSurvey(sheets: Sheet[]): { comments: string[]; ratings: Rati
     rows += body.length;
     for (let c = 0; c < head.length; c++) {
       const title = String(head[c] ?? '').trim();
-      if (isPersonal(title)) continue;
+      if (isPersonal(title) || /^time ?stamp|^date\b|submitted/i.test(title)) continue;
       const vals = body.map((r) => r[c] ?? null).filter((v): v is string | number => v !== null && v !== '');
       if (!vals.length) continue;
       const nums = vals.filter((v): v is number => typeof v === 'number');
@@ -69,23 +80,45 @@ export function readSurvey(sheets: Sheet[]): { comments: string[]; ratings: Rati
         ratings.push({ question: title.slice(0, 120), average: nums.reduce((a, b) => a + b, 0) / nums.length, outOf: max > 5 ? 10 : 5, answers: nums.length });
         continue;
       }
-      const texts = vals.filter((v): v is string => typeof v === 'string');
-      const scored = texts.map((t) => WORDS[t.toLowerCase().trim()]).filter((x) => x !== undefined);
+      const texts = vals.map((v) => String(v).trim()).filter(Boolean);
+      const scored = texts.map((t) => WORDS[t.toLowerCase()]).filter((x) => x !== undefined);
       if (scored.length >= 5 && scored.length >= texts.length * 0.8) {
         ratings.push({ question: title.slice(0, 120), average: scored.reduce((a, b) => a + b, 0) / scored.length, outOf: 5, answers: scored.length });
         continue;
       }
+      const kind: Choice['kind'] = ISSUE.test(title) ? 'issue' : WISH.test(title) ? 'wish' : 'info';
+      // Multiple choice (also "tick all that apply", answers joined by commas): few different, short options.
+      const opts = texts.flatMap(splitMulti);
+      const counts = new Map<string, { label: string; count: number }>();
+      for (const o of opts) {
+        const k = o.toLowerCase();
+        const e = counts.get(k) ?? { label: o.slice(0, 80), count: 0 };
+        e.count++;
+        counts.set(k, e);
+      }
+      const avgOpt = opts.reduce((a, o) => a + o.length, 0) / (opts.length || 1);
+      if (texts.length >= 5 && counts.size <= Math.max(15, texts.length * 0.25) && avgOpt <= 45) {
+        choices.push({
+          question: title.slice(0, 160),
+          kind,
+          answers: texts.length,
+          options: [...counts.values()].sort((a, b) => b.count - a.count).map((o) => ({ ...o, none: NONE.test(o.label) })),
+        });
+        continue;
+      }
+      // Written answers.
       const avgLen = texts.reduce((a, t) => a + t.length, 0) / (texts.length || 1);
       const distinct = new Set(texts.map((t) => t.toLowerCase())).size / (texts.length || 1);
-      if (COMMENT.test(title) ? avgLen >= 6 : avgLen >= 25 && distinct > 0.5) {
+      if (COMMENT.test(title) || WISH.test(title) ? avgLen >= 6 : avgLen >= 25 && distinct > 0.5) {
         for (const t of texts) {
           const clean = redact(t);
-          if (clean.length >= 4 && !/^(n\/?a|nil|none|no|nothing|yes|ok|good|-+|\.+)$/i.test(clean)) comments.push(clean);
+          if (clean.length < 4 || NONE.test(clean) || /^(yes|ok|okay|good|nice|super|fine)$/i.test(clean)) continue;
+          (kind === 'wish' ? wishes : comments).push(clean);
         }
       }
     }
   }
-  return { comments, ratings, nps, rows };
+  return { comments, wishes, ratings, choices, nps, rows };
 }
 
 // ---- plain word matching, used when AI is not available ----
@@ -96,10 +129,10 @@ const KEYS: [Theme, RegExp][] = [
   ['cleanliness', /\b(dirty|unclean|clean\w*|hygien\w*|garbage|smell\w*|stink\w*|mosquito\w*)\b/i],
   ['staff', /\b(staff|rude|behaviou?r|employee|security|guard|manager)s?\b/i],
   ['food', /\b(food|restaurant|canteen|taste\w*|stale|meal|snack)s?\b/i],
-  ['price', /\b(price\w*|costly|expensive|overpriced|rate is|value for money|waste of money)\b/i],
+  ['price', /\b(pric\w*|costly|expensive|overpriced|rates?|value for money|waste of money|package\w*|offers?|discount\w*)\b/i],
   ['queue', /\b(queue|waiting|wait|crowd\w*|long line)s?\b/i],
-  ['rides', /\b(not working|under maintenance|closed|rides?)\b/i],
-  ['booking', /\b(ticket|booking|refund|payment|website|online|qr)s?\b/i],
+  ['rides', /\b(not working|under maintenance|closed|rides?|games?|equipment|machines?|vr|headsets?|lanes?|attractions?)\b/i],
+  ['booking', /\b(ticket|booking|refund|payment|billing|bill|website|online|qr|card)s?\b/i],
   ['parking', /\b(parking|traffic|entrance|wheelchair)\b/i],
   ['comfort', /\b(shade|seating|sit|hot|heat|bench)\b/i],
   ['belongings', /\b(locker|lost|stolen|theft)s?\b/i],

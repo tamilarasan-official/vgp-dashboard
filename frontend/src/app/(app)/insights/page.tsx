@@ -5,6 +5,7 @@ import { requirePerm } from '@/lib/guard';
 import { ExportLinks } from '@/components/export-links';
 import { BarChart, Card, Meter } from '@/components/ui';
 import { TargetForm, WriteNow } from './forms';
+import { LeaksCard } from './leaks';
 
 type Line = { key: string; label: string; target: number | null; actual: number; projected: number | null; low: number | null; high: number | null; error: { total: number; daily: number } | null; daysOfHistory: number };
 type Outlook = {
@@ -49,10 +50,11 @@ function Note({ w }: { w: Week }) {
   );
 }
 
-export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ month?: string; leaks?: string }> }) {
   const me = await requirePerm('insights');
   const today = istToday();
-  const asked = (await searchParams).month ?? '';
+  const sp = await searchParams;
+  const asked = sp.month ?? '';
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
   const [o, weeks] = await Promise.all([apiGet<Outlook>(`/insights/outlook?month=${month}`), apiGet<Week[]>('/insights/weekly')]);
   const edit = can(me, 'notify');
@@ -72,6 +74,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="space-y-4 p-4 pt-0 lg:p-0">
+      <LeaksCard range={sp.leaks} month={month} />
       <Card title={latest ? `Week of ${latest.title}` : 'Weekly insight'} right={edit && <WriteNow again={!!latest} />}>
         {latest ? <Note w={latest} /> : <p className="text-sm text-muted">Every week a short note appears here: what changed, what may be behind it, and what to do. {edit ? 'You can also write the first one now.' : ''}</p>}
         {older.length > 0 && (

@@ -13,6 +13,7 @@ import { FeedbackService } from './feedback.service';
 import { InsightsService } from './insights.service';
 import { MonitorService } from './monitor.service';
 import { PropertyService } from './property.service';
+import { LeaksService } from './leaks.service';
 
 type Req_ = { user: RequestUser; headers: Record<string, unknown> };
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
@@ -27,7 +28,16 @@ export class InsightsController {
     private readonly exporter: ExportService,
     private readonly audit: AuditService,
     private readonly properties: PropertyService,
+    private readonly leaks: LeaksService,
   ) {}
+
+  /** Insights: where sales were lost or could be gained in a period, with causes and fixes. */
+  @Get('leaks')
+  @Perm('insights')
+  leakOverview(@Query('from') from: string, @Query('to') to: string) {
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to) throw new BadRequestException('from/to must be YYYY-MM-DD');
+    return this.leaks.overview(from, to);
+  }
 
   /** AI Analytics page: Wonder World, Ice Rink and Velocity, each with its morning briefing. */
   @Get('properties')

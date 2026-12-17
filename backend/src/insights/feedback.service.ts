@@ -6,7 +6,7 @@ import { NotificationService } from '../core/notification.service';
 import { addDays, fmtIst, istToday, toDbDate } from '../common/ist-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { FEEDBACK_PROPERTIES, FeedbackProp, propertyName, propertyOf } from './property-of';
-import { Rating, readSurvey, redact, Sheet, tagByWords, Tagged, Theme, THEME_KEYS, THEMES } from './comments';
+import { Choice, NONE, Rating, readSurvey, redact, Sheet, tagByWords, Tagged, Theme, THEME_KEYS, THEMES } from './comments';
 
 const CHUNK = 60; // comments per AI request
 const MAX_COMMENTS = 3000;
@@ -84,22 +84,33 @@ export class FeedbackService {
       }
       const survey = u.sheets ? readSurvey(u.sheets as Sheet[]) : null;
       const base = { kind: 'feedback', periodFrom: toDbDate(from), periodTo: toDbDate(to), title: u.fileName, uploadId: id };
-      if (!survey || (!survey.comments.length && !survey.ratings.length)) {
-        const text = survey ? 'No written comments or ratings were found in this file.' : 'This file type cannot be read automatically. Please upload the Excel (.xlsx) or CSV export.';
+      if (!survey || (!survey.comments.length && !survey.ratings.length && !survey.choices.length && !survey.wishes.length)) {
+        const text = survey ? 'No written comments, choices or ratings were found in this file.' : 'This file type cannot be read automatically. Please upload the Excel (.xlsx) or CSV export.';
         await this.store(batch, [], { ...base, text, source: 'basic', data: { comments: 0, ratings: [], nps: null } });
         return { ok: true, message: text };
       }
       const r = await this.analyse(survey.comments.slice(0, MAX_COMMENTS));
+      // "What went wrong" multiple-choice answers count as complaints too ("No issues" and the like do not).
+      const issues = mergeChoiceIssues(r.issues, survey.choices);
       const skipped = Math.max(0, survey.comments.length - MAX_COMMENTS);
-      const bad = r.issues.filter((i) => i.negatives);
+      const bad = issues.filter((i) => i.negatives);
+      const wishes = topWishes(survey.choices, survey.wishes);
+      const noIssue = survey.choices.filter((c) => c.kind === 'issue').map((c) => ({ q: c.question, none: c.options.filter((o) => o.none).reduce((s, o) => s + o.count, 0), answers: c.answers }));
       const text = [
-        `${survey.comments.length} written comments and ${survey.ratings.length} rating questions from ${survey.rows} responses.`,
+        `${survey.rows} responses: ${survey.comments.length} written comment${survey.comments.length === 1 ? '' : 's'}, ${survey.choices.length} multiple-choice and ${survey.ratings.length} rating question${survey.ratings.length === 1 ? '' : 's'}.`,
         skipped ? `Only the first ${MAX_COMMENTS} comments were read.` : '',
-        bad.length ? `Most complaints: ${bad.slice(0, 3).map((i) => `${THEMES[i.theme]} (${i.negatives})`).join(', ')}.` : 'No complaints found in the comments.',
+        bad.length ? `Most complaints: ${bad.slice(0, 3).map((i) => `${THEMES[i.theme]} (${i.negatives})`).join(', ')}.` : 'No complaints found.',
+        noIssue[0]?.none ? `${noIssue[0].none} of ${noIssue[0].answers} said they had no issues.` : '',
+        wishes.length ? `Visitors ask for: ${wishes.slice(0, 3).map((w) => `${w.label} (${w.count})`).join(', ')}.` : '',
       ].filter(Boolean).join(' ');
-      await this.store(batch, r.issues, { ...base, text, source: r.byAi ? 'ai' : 'basic', data: { comments: Math.min(survey.comments.length, MAX_COMMENTS), ratings: survey.ratings, nps: survey.nps } }, { source: 'thoughtmetrics', uploadId: id, day: to, comments: Math.min(survey.comments.length, MAX_COMMENTS) });
+      await this.store(
+        batch,
+        issues,
+        { ...base, text, source: r.byAi ? 'ai' : 'basic', data: { comments: Math.min(survey.comments.length, MAX_COMMENTS), ratings: survey.ratings, nps: survey.nps, wishes, choices: survey.choices } },
+        { source: 'thoughtmetrics', uploadId: id, day: to, comments: Math.min(survey.comments.length, MAX_COMMENTS) },
+      );
       const prop = propertyOf(u);
-      await this.alert(batch, `${propertyName(prop)} survey report`, r.issues, survey.ratings, to, prop);
+      await this.alert(batch, `${propertyName(prop)} survey report`, issues, survey.ratings, to, prop);
       return { ok: true, message: text };
     } catch (e) {
       this.logger.error(`Reading upload ${id} failed: ${(e as Error).message}`);
@@ -257,7 +268,7 @@ export class FeedbackService {
     const reportOf = (id: number) => reports.find((r) => r.uploadId === id);
     const describe = (u: (typeof ups)[number]) => {
       const r = reportOf(u.id);
-      const data = (r?.data ?? {}) as { ratings?: Rating[]; nps?: number | null; comments?: number };
+      const data = (r?.data ?? {}) as { ratings?: Rating[]; nps?: number | null; comments?: number; wishes?: { label: string; count: number }[]; choices?: Choice[] };
       const mine = issues.filter((i) => i.uploadId === u.id);
       return {
         uploadId: u.id,
@@ -274,6 +285,8 @@ export class FeedbackService {
         nps: data.nps ?? null,
         comments: data.comments ?? mine[0]?.comments ?? 0,
         ratings: (data.ratings ?? []).map((x) => ({ question: x.question, average: x.average, outOf: x.outOf, answers: x.answers })),
+        wishes: data.wishes ?? [],
+        choices: data.choices ?? [],
         themes: mine
           .filter((i) => i.negatives || i.positives)
           .sort((a, b) => b.serious - a.serious || b.negatives - a.negatives)
@@ -301,4 +314,38 @@ export class FeedbackService {
       }),
     };
   }
+}
+
+/** Adds the options ticked in "what went wrong" questions to the complaint topics (skips "No issues", "Nothing"…). */
+function mergeChoiceIssues(issues: IssueRow[], choices: Choice[]): IssueRow[] {
+  const out = issues.map((i) => ({ ...i }));
+  for (const c of choices.filter((x) => x.kind === 'issue')) {
+    for (const o of c.options) {
+      if (o.none) continue;
+      const tag = tagByWords(o.label);
+      const theme = tag.themes[0]?.theme ?? 'other';
+      const row = out.find((i) => i.theme === theme);
+      if (row) {
+        row.negatives += o.count;
+        if (tag.serious) row.serious += o.count;
+        if (!row.summary) row.summary = `Ticked in the survey: ${o.label}.`;
+      } else out.push({ theme, negatives: o.count, positives: 0, serious: tag.serious ? o.count : 0, summary: `Ticked in the survey: ${o.label}.` });
+    }
+  }
+  return out.sort((a, b) => b.serious - a.serious || b.negatives - a.negatives);
+}
+
+/** What visitors ask for: options of "what would bring you back" questions plus repeated written wishes. */
+function topWishes(choices: Choice[], written: string[]): { label: string; count: number }[] {
+  const m = new Map<string, { label: string; count: number }>();
+  const add = (label: string, n: number) => {
+    const k = label.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!k || NONE.test(label)) return;
+    const e = m.get(k) ?? { label, count: 0 };
+    e.count += n;
+    m.set(k, e);
+  };
+  for (const c of choices.filter((x) => x.kind === 'wish')) for (const o of c.options) add(o.label, o.count);
+  for (const w of written) add(w.length > 80 ? `${w.slice(0, 77)}…` : w, 1);
+  return [...m.values()].sort((a, b) => b.count - a.count).slice(0, 12);
 }

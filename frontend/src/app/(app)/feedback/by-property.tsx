@@ -20,6 +20,8 @@ type Report = {
   comments: number;
   ratings: { question: string; average: number; outOf: number; answers: number }[];
   themes: Theme[];
+  wishes: { label: string; count: number }[];
+  choices: { question: string; kind: 'issue' | 'wish' | 'info'; answers: number; options: { label: string; count: number; none: boolean }[] }[];
 };
 type Prop = {
   code: 'WW' | 'IR' | 'VEL';
@@ -136,8 +138,16 @@ export async function FeedbackByProperty({ selected }: { selected?: string }) {
               rows={L.themes.map((t) => [t.label, t.negatives, t.previous ?? '–', t.positives, t.serious || '–', <span key="s" className="text-muted">{t.summary ?? ''}</span>])}
               note={`${L.comments} written comments read from ${L.responses} responses. Names, phone numbers and emails are left out.`}
             />
+            {L.choices.map((c) => (
+              <DetailTable
+                key={c.question}
+                title={`${c.kind === 'issue' ? 'Issues ticked' : c.kind === 'wish' ? 'Wishes ticked' : 'Visitors'} · ${c.question}`}
+                columns={[{ label: 'Answer' }, { label: 'Visitors', num: true }, { label: 'Share', num: true }]}
+                rows={c.options.map((o) => [o.none && c.kind !== 'info' ? <span key="n" className="text-muted">{o.label} (not counted)</span> : o.label, o.count, `${((o.count / c.answers) * 100).toFixed(0)}%`])}
+              />
+            ))}
             <p className="mt-4 text-xs text-muted">
-              Counted from written comments in {L.fileName}
+              Counted from written comments and ticked issues (not “No issues” or wishes) in {L.fileName}
               {sel.previous ? `, compared with the report for ${period(sel.previous)}` : ''}.
             </p>
           </Card>
@@ -171,6 +181,20 @@ export async function FeedbackByProperty({ selected }: { selected?: string }) {
               </ul>
             ) : (
               <p className="mt-2 text-sm text-muted">No rating questions found in this report.</p>
+            )}
+            {L.wishes.length > 0 && (
+              <div className="mt-5 border-t border-line pt-4">
+                <h3 className="text-sm font-medium">Visitors ask for</h3>
+                <p className="text-xs text-muted">From “what would bring you back” answers. These are wishes, not complaints.</p>
+                <ul className="mt-2 space-y-1.5 text-[13px]">
+                  {L.wishes.slice(0, 6).map((w) => (
+                    <li key={w.label} className="flex justify-between gap-3">
+                      <span>{w.label}</span>
+                      <span className="tabular-nums text-muted">{w.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <DetailTable
               title="Every rating question"

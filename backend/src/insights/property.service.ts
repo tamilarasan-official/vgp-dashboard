@@ -126,7 +126,7 @@ export class PropertyService {
       this.prisma.insightReport.findFirst({ where: { kind: 'feedback', uploadId: u.id }, orderBy: { createdAt: 'desc' }, select: { data: true } }),
       this.prisma.feedbackIssue.findMany({ where: { uploadId: u.id, negatives: { gt: 0 } }, orderBy: { negatives: 'desc' }, take: 6, select: { theme: true, negatives: true, summary: true } }),
     ]);
-    const data = (report?.data ?? {}) as { ratings?: Rating[]; nps?: number | null };
+    const data = (report?.data ?? {}) as { ratings?: Rating[]; nps?: number | null; wishes?: { label: string; count: number }[] };
     const ratings = (data.ratings ?? []).filter((r) => r.outOf <= 10).map((r) => ({ question: r.question.replace(/^.*\[(.+)\]\s*$/, '$1').slice(0, 80), average: r.average, outOf: r.outOf }));
     return {
       uploadId: u.id,
@@ -136,6 +136,7 @@ export class PropertyService {
       responses: Math.max(0, u.rowCount - 1),
       nps: data.nps ?? null,
       ratings: ratings.sort((a, b) => b.average / b.outOf - a.average / a.outOf).slice(0, 6),
+      wishes: (data.wishes ?? []).slice(0, 6),
       themes: issues.filter((i) => i.theme !== 'other').map((i) => ({ theme: THEMES[i.theme as Theme] ?? i.theme, mentions: i.negatives, summary: i.summary })),
     };
   }
@@ -279,7 +280,7 @@ export class PropertyService {
             weekendDayAverage: wk.length ? lakh(sum(wk) / wk.length) : null,
             weekdayAverage: wd.length ? lakh(sum(wd) / wd.length) : null,
             google: google ? { note: 'current figures, not limited to the period', rating: google.rating, totalReviews: google.total, newReviewsLast90Days: google.new90, averageOfNewReviews: google.avg90, unansweredLast90Days: google.unanswered90, latestLowReview: google.lowReview?.text ?? null } : 'Google profile not verified or no reviews yet',
-            survey: survey ? { period: `${survey.from} to ${survey.to}`, responses: survey.responses, recommendationScoreNPS: survey.nps, ratings: survey.ratings, complaintThemes: survey.themes.map((t) => ({ theme: t.theme, mentions: t.mentions, whatVisitorsSay: t.summary })) } : 'no survey uploaded for this property',
+            survey: survey ? { period: `${survey.from} to ${survey.to}`, responses: survey.responses, recommendationScoreNPS: survey.nps, ratings: survey.ratings, visitorsAskFor: survey.wishes, complaintThemes: survey.themes.map((t) => ({ theme: t.theme, mentions: t.mentions, whatVisitorsSay: t.summary })) } : 'no survey uploaded for this property',
           };
           const ai = await this.ai.json<Briefing>(BRIEF_SYSTEM, JSON.stringify(facts, null, 1), BRIEF_SCHEMA, 'medium');
           const brief: Briefing = ai
