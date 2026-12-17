@@ -96,7 +96,7 @@ export class PageAiService {
 
   private key(page: AiPage, from: string, to: string) {
     // v2: rounded figures, capital spend split out, complete months only.
-    return { kind: `page:${page}:v2`, periodFrom: toDbDate(from), periodTo: toDbDate(to) };
+    return { kind: `page:${page}:v3`, periodFrom: toDbDate(from), periodTo: toDbDate(to) };
   }
 
   async get(page: AiPage, from: string, to: string) {

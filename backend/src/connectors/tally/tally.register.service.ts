@@ -156,11 +156,12 @@ export class TallyRegisterService {
           MAX(v.date) FILTER (WHERE v.voucher_type = 'Sales') AS last_sale
         ${base} GROUP BY 1, 2 ORDER BY 1, 2`,
       this.prisma.$queryRaw<any[]>`
-        SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, l.ledger_name AS ledger, SUM(-l.amount) AS amount
+        SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, l.ledger_name AS ledger, v.voucher_type AS type, SUM(-l.amount) AS amount
         ${base} AND v.voucher_type IN ('Payment', 'Journal') AND l.amount < 0 AND NOT ${TAX} AND NOT ${MONEY}
-          AND l.ledger_name !~* '(payable|outstanding|provision|advance|deposit|loan|capital|drawings|director|partner|creditor|debtor|receivable|prepaid|suspense|reserve|investment|asset|fabrication|erection|construction)'
+          AND (l.ledger_name ~* '(salar|wage).*(payable|outstanding)|(payable|outstanding).*(salar|wage)'
+               OR l.ledger_name !~* '(payable|outstanding|provision|advance|deposit|loan|capital|drawings|director|partner|creditor|debtor|receivable|prepaid|suspense|reserve|investment|asset|fabrication|erection|construction)')
           AND l.ledger_name NOT IN (SELECT DISTINCT v2.party_ledger FROM tally_voucher v2 WHERE v2.company_id = v.company_id AND v2.voucher_type IN ('Purchase', 'Debit Note', 'Sales') AND v2.party_ledger IS NOT NULL)
-        GROUP BY 1, 2, 3`,
+        GROUP BY 1, 2, 3, 4`,
       this.prisma.$queryRaw<any[]>`
         SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, array_agg(DISTINCT v.voucher_type) AS types
         FROM tally_voucher v JOIN tally_company c ON c.id = v.company_id WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co} GROUP BY 1, 2`,
@@ -177,7 +178,12 @@ export class TallyRegisterService {
     for (const r of sales) Object.assign(get(r.company, r.month), { sales: n(r.sales), purchases: n(r.purchases), capex: n(r.capex), lastSale: r.last_sale ? new Date(r.last_sale).toISOString().slice(0, 10) : null });
     for (const r of coverage) get(r.company, r.month).types = r.types;
     const ledgers = new Map<string, { company: string; ledger: string; category: string | null; amount: number }>();
+    // Salaries are booked by journal (Salary Dr / Salary Payable Cr) and later paid to Salary Payable.
+    // Count the payments to Salary Payable only in months whose salary journal is not in the uploaded registers.
+    const PAYABLE = /(salar|wage).*(payable|outstanding)|(payable|outstanding).*(salar|wage)/i;
+    const journalSalary = new Set(lines.filter((r) => r.type === 'Journal' && !PAYABLE.test(r.ledger) && expenseCategory(r.ledger) === 'Salaries & staff' && n(r.amount) > 0).map((r) => `${r.company}|${r.month}`));
     for (const r of lines) {
+      if (PAYABLE.test(r.ledger) && (r.type !== 'Payment' || journalSalary.has(`${r.company}|${r.month}`))) continue;
       const cat = expenseCategory(r.ledger);
       const row = get(r.company, r.month);
       const a = n(r.amount);
