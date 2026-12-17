@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
@@ -59,9 +60,8 @@ export async function apiSend<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', pa
   return { ok: res.ok, status: res.status, data };
 }
 
-export async function getMe(): Promise<Me | null> {
-  return apiGet<Me>('/auth/me');
-}
+/** The signed-in user. Cached per request, so the layout and the page share one call. */
+export const getMe = cache(async (): Promise<Me | null> => apiGet<Me>('/auth/me'));
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 const int = new Intl.NumberFormat('en-IN');

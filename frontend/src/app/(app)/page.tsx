@@ -36,6 +36,15 @@ type Fnb = {
 };
 type Sem = { lastSyncedAt: string | null; kpis: { sales: number; bills: number }; previous: { sales: number }; daily: { date: string; sales: number }[]; byProperty: { code: string; sales: number }[] };
 type Ret = { lastSyncedAt: string | null; kpis: { sales: number }; previous: { sales: number }; daily: { date: string; sales: number }[]; byProperty: { code: string; sales: number }[]; byShop: { label: string; sales: number }[] };
+type Gbp = {
+  connected: boolean;
+  overall: { rating: number | null; unanswered90d: number };
+  kpis: { reviews: number; rating: number | null; replied: number; negative: number };
+  previous?: { reviews: number; rating: number | null };
+  stars?: { stars: number; count: number }[];
+  locations?: { id: string; title: string; city: string | null; property: string | null; rating: number | null; total: number; new: number; newRating: number | null; unanswered: number; lastReview: string | null }[];
+  recent?: { id: string; location: string; stars: number; comment: string | null; at: string; reply: string | null }[];
+};
 type UploadRow = { uploadedAt: string; fileName: string; uploadedBy: { name: string } };
 type Health = { sources: { code: string; name: string; status: string }[] };
 
@@ -76,7 +85,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const pcFrom = addDays(pcTo, -(chartDays - 1));
   const calMonth = /^\d{4}-\d{2}$/.test(sp.cal ?? '') && `${sp.cal}-01` <= today ? sp.cal! : r.to.slice(0, 7);
 
-  const [fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant, sem, semChart, ret, retChart] = await Promise.all([
+  // Everything in one round, so the page waits only for the slowest call.
+  const [[fs, fsPrev, z, zPrev, hr, fnb, fsChart, fnbChart, tally, feedback, health, assistant, sem, semChart, ret, retChart], [pcFs, pcFnb, pcSem, pcRet], gbp] = await Promise.all([
+    Promise.all([
     apiGet<Fs>(`/funsquare/summary?from=${r.from}&to=${r.to}`),
     apiGet<Fs>(`/funsquare/summary?from=${prevFrom}&to=${prevTo}`),
     apiGet<Zoho>(`/zoho/summary?from=${r.from}&to=${r.to}`),
@@ -93,18 +104,19 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     chartFrom === r.from ? null : apiGet<Sem>(`/semnox/summary?from=${chartFrom}&to=${r.to}`),
     apiGet<Ret>(`/retail/summary?from=${r.from}&to=${r.to}`),
     chartFrom === r.from ? null : apiGet<Ret>(`/retail/summary?from=${chartFrom}&to=${r.to}`),
-  ]);
-  const [pcFs, pcFnb, pcSem, pcRet] = await Promise.all([
-    apiGet<Fs>(`/funsquare/summary?from=${pcFrom}&to=${pcTo}`),
-    apiGet<Fnb>(`/petpooja/summary?from=${pcFrom}&to=${pcTo}`),
-    apiGet<Sem>(`/semnox/summary?from=${pcFrom}&to=${pcTo}`),
-    apiGet<Ret>(`/retail/summary?from=${pcFrom}&to=${pcTo}`),
+    ]),
+    Promise.all([
+      apiGet<Fs>(`/funsquare/summary?from=${pcFrom}&to=${pcTo}`),
+      apiGet<Fnb>(`/petpooja/summary?from=${pcFrom}&to=${pcTo}`),
+      apiGet<Sem>(`/semnox/summary?from=${pcFrom}&to=${pcTo}`),
+      apiGet<Ret>(`/retail/summary?from=${pcFrom}&to=${pcTo}`),
+    ]),
+    can(me, 'reviews') ? apiGet<Gbp>(`/gbp/summary?from=${r.from}&to=${r.to}`) : null,
   ]);
 
   const vel = fs?.kpis.grandTotal ?? 0;
   const velPrev = fsPrev?.kpis.grandTotal ?? 0;
   const fnbSales = fnb?.kpis.sales ?? 0;
-  const gbp = can(me, 'reviews') ? await apiGet<{ connected: boolean; overall: { rating: number | null; unanswered90d: number }; kpis: { reviews: number; rating: number | null } }>(`/gbp/summary?from=${r.from}&to=${r.to}`) : null;
   const tix = sem?.kpis.sales ?? 0;
   const retail = ret?.kpis.sales ?? 0;
   const total = vel + fnbSales + tix + retail;
@@ -347,6 +359,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             })}
           </ul>
           {sourceRows.length > 6 && <p className="mt-1 text-xs text-muted">+ {sourceRows.length - 6} more</p>}
+          <DetailTable
+            title="Every source"
+            columns={[{ label: 'Source' }, { label: 'What and how often' }, { label: 'Status' }, { label: 'Last update', num: true }]}
+            rows={sourceRows.map((x) => [x.name, <span key="w" className="text-muted">{SOURCE_SYNC[x.code] ?? ''}</span>, (STATUS[x.status] ?? STATUS.pending)[0], lastSync[x.code] ? fmtDateTime(lastSync[x.code]!) : '–'])}
+          />
         </Card>
       </div>
 
@@ -445,6 +462,20 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               </>
             )}
           </p>
+          <DetailTable
+            title={`Revenue and people by property · ${r.label}`}
+            columns={[{ label: 'Property' }, { label: 'Tickets', num: true }, { label: 'Velocity', num: true }, { label: 'F&B', num: true }, { label: 'Retail', num: true }, { label: 'Total', num: true }, { label: 'Leads', num: true }, { label: 'Calls in', num: true }, { label: 'Missed', num: true }, { label: 'Staff', num: true }, { label: 'Attendance', num: true }]}
+            rows={PROPS.map((p) => {
+              const t = sem?.byProperty.find((x) => x.code === p.code)?.sales ?? 0;
+              const v = p.code === 'VEL' ? vel : 0;
+              const f = fnbByProp.get(p.code) ?? 0;
+              const rt = ret?.byProperty.find((x) => x.code === p.code)?.sales ?? 0;
+              const zp = z?.byProperty.find((x) => x.code === p.code);
+              const g = hr?.byGroup.find((x) => x.code === p.code);
+              return [p.name, fmtINRShort(t), fmtINRShort(v), fmtINRShort(f), fmtINRShort(rt), <b key="t">{fmtINRShort(t + v + f + rt)}</b>, fmtInt(zp?.leads ?? 0), fmtInt(zp?.inbound ?? 0), fmtInt(zp?.missed ?? 0), fmtInt(g?.employees ?? 0), g?.employees ? pct(g.rate) : '–'];
+            })}
+            note={unassignedFnb > 0 ? `${fmtINRShort(unassignedFnb)} of F&B comes from outlets not mapped to a property yet.` : undefined}
+          />
         </Card>
       </div>
 
@@ -507,6 +538,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               );
             })}
           </ul>
+          <DetailTable
+            title="Recent uploads"
+            columns={[{ label: 'Type' }, { label: 'File' }, { label: 'Uploaded by' }, { label: 'When', num: true }]}
+            rows={[...(tally ?? []).slice(0, 8).map((u) => ['Tally', u.fileName, u.uploadedBy.name, fmtDateTime(u.uploadedAt)]), ...(feedback ?? []).slice(0, 8).map((u) => ['Feedback', u.fileName, u.uploadedBy.name, fmtDateTime(u.uploadedAt)])]}
+          />
         </Card>
       </div>
 
@@ -520,6 +556,27 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               <Tile label="Rating of new reviews" value={gbp.kpis.rating == null ? '–' : `${gbp.kpis.rating.toFixed(1)} ★`} />
               <Tile label="Unanswered (90 days)" value={fmtInt(gbp.overall.unanswered90d)} />
             </div>
+          ) : null}
+          {gbp.connected ? (
+            <>
+              <DetailTable
+                title="Each Business Profile"
+                columns={[{ label: 'Profile' }, { label: 'Rating', num: true }, { label: 'All reviews', num: true }, { label: `New · ${r.label}`, num: true }, { label: 'Rating of new', num: true }, { label: 'Unanswered (90 d)', num: true }, { label: 'Last review', num: true }]}
+                rows={(gbp.locations ?? []).map((l) => [l.title, l.rating == null ? '–' : `${l.rating.toFixed(1)} ★`, fmtInt(l.total), fmtInt(l.new), l.newRating == null ? '–' : `${l.newRating.toFixed(1)} ★`, fmtInt(l.unanswered), l.lastReview ? fmtDateTime(l.lastReview) : '–'])}
+              />
+              <DetailTable
+                title={`Stars of new reviews · ${r.label}`}
+                columns={[{ label: 'Stars' }, { label: 'Reviews', num: true }, { label: 'Share', num: true }]}
+                rows={[...(gbp.stars ?? [])].sort((a, b) => b.stars - a.stars).map((x) => ['★'.repeat(x.stars), fmtInt(x.count), gbp.kpis.reviews ? `${((x.count / gbp.kpis.reviews) * 100).toFixed(1)}%` : '–'])}
+                note={gbp.previous ? `Previous period: ${fmtInt(gbp.previous.reviews)} new reviews${gbp.previous.rating != null ? `, averaging ${gbp.previous.rating.toFixed(1)} ★` : ''}.` : undefined}
+              />
+              <DetailTable
+                title="Latest reviews"
+                columns={[{ label: 'Stars' }, { label: 'Profile' }, { label: 'When' }, { label: 'Review' }, { label: 'Replied' }]}
+                rows={(gbp.recent ?? []).slice(0, 15).map((v) => [<span key="s" className={v.stars <= 2 ? 'text-rose-500' : 'text-amber-500'}>{'★'.repeat(v.stars)}</span>, v.location, fmtDateTime(v.at), <span key="c" className="text-muted">{v.comment ? (v.comment.length > 160 ? `${v.comment.slice(0, 157)}…` : v.comment) : '(no text)'}</span>, v.reply ? 'Yes' : <span key="r" className="text-rose-500">No</span>])}
+                note="Reviewer names and photos are not stored."
+              />
+            </>
           ) : (
             <p className="text-sm text-muted">API access approved. {can(me, 'settings') ? <Link href="/reviews" className="underline">Connect Google</Link> : 'Waiting for the owner to connect Google'} to start loading reviews.</p>
           )}
