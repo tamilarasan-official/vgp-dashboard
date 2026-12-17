@@ -38,6 +38,12 @@ const SCHEMA = {
   required: ['headline', 'good', 'watch', 'next'],
   additionalProperties: false,
 };
+/** Long decimals (4.875621…) read badly in the AI's sentences: rates become %, others 1–2 decimals. */
+export const roundForAi = (key: string, v: unknown) => {
+  if (typeof v !== 'number' || Number.isInteger(v)) return v;
+  if (/rate|share|margin/i.test(key) && Math.abs(v) <= 1) return `${(v * 100).toFixed(1)}%`;
+  return Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100;
+};
 const pct = (a: number, b: number) => (b ? `${(((a - b) / b) * 100).toFixed(1)}%` : 'n/a');
 
 /** An AI read at the top of the Leads, Reviews, Feedback, Staff and Accounts pages, cached per period. */
@@ -81,15 +87,16 @@ export class PageAiService {
     return {
       period: `${from} to ${to}`,
       note: pr.note,
-      companies: pr.companies.map((c) => ({ company: c.company, revenue: inr(c.sales), purchases: inr(c.purchases), expenses: inr(c.expenses), estimatedProfit: inr(c.profit), margin: c.margin == null ? null : `${(c.margin * 100).toFixed(1)}%`, expensesByCategory: Object.fromEntries(Object.entries(c.byCategory).map(([k, v]) => [k, inr(v)])), unclassifiedPayments: inr(c.unclear) })),
-      months: pr.months.map((m) => ({ company: m.company, month: m.month, revenue: inr(m.sales), costs: inr(m.purchases + m.expenses), profit: inr(m.profit), missingRegisters: m.missing })),
+      companies: pr.companies.map((c) => ({ company: c.company, completeMonthsOnly: true, revenue: inr(c.sales), purchases: inr(c.purchases), capitalSpendNotInProfit: inr(c.capex), expenses: inr(c.expenses), estimatedProfit: inr(c.profit), margin: c.margin == null ? null : `${(c.margin * 100).toFixed(1)}%`, expensesByCategory: Object.fromEntries(Object.entries(c.byCategory).map(([k, v]) => [k, inr(v)])), unclassifiedPayments: inr(c.unclear) })),
+      months: pr.months.map((m) => ({ company: m.company, month: m.month, revenue: inr(m.sales), costs: inr(m.purchases + m.expenses), capitalSpend: inr(m.capex), profit: inr(m.profit), incomplete: m.partial, missingRegisters: m.missing })),
       topExpenseLedgers: pr.topExpenses.slice(0, 12).map((l) => ({ company: l.company, ledger: l.ledger, category: l.category, amount: inr(l.amount) })),
       shops: sh.shops.slice(0, 20).map((s) => ({ shop: s.name, type: s.kind, sales: inr(s.sales), cost: s.cost == null ? 'not entered' : inr(s.cost), profit: s.profit == null ? null : inr(s.profit), margin: s.margin == null ? null : `${(s.margin * 100).toFixed(0)}%`, costSource: s.source })),
     };
   }
 
   private key(page: AiPage, from: string, to: string) {
-    return { kind: `page:${page}`, periodFrom: toDbDate(from), periodTo: toDbDate(to) };
+    // v2: rounded figures, capital spend split out, complete months only.
+    return { kind: `page:${page}:v2`, periodFrom: toDbDate(from), periodTo: toDbDate(to) };
   }
 
   async get(page: AiPage, from: string, to: string) {
@@ -115,7 +122,7 @@ export class PageAiService {
     this.writing.add(k);
     try {
       const facts = await this.facts(page, from, to);
-      const ai = await this.ai.json<PageRead>(SYSTEM(page), JSON.stringify(facts, null, 1).slice(0, 60_000), SCHEMA, 'medium');
+      const ai = await this.ai.json<PageRead>(SYSTEM(page), JSON.stringify(facts, roundForAi, 1).slice(0, 60_000), SCHEMA, 'medium');
       const read: PageRead = ai
         ? { headline: ai.headline.slice(0, 280), good: ai.good.slice(0, 3), watch: ai.watch.slice(0, 3), next: ai.next.slice(0, 3) }
         : { headline: 'The AI could not read this page right now; it will try again within the hour.', good: [], watch: [], next: [] };

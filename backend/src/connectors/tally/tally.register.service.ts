@@ -144,16 +144,21 @@ export class TallyRegisterService {
     const co = company ? Prisma.sql`AND c.name = ${company}` : Prisma.empty;
     const base = Prisma.sql`FROM tally_voucher_line l JOIN tally_voucher v ON v.id = l.voucher_id JOIN tally_company c ON c.id = v.company_id
       WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co}`;
+    // Asset purchases (building, rides, machines, fit-out) are investments, not running costs.
+    const CAPEX = Prisma.sql`(l.ledger_name ~* '(fabrication|erection|construction|civil|building|machinery|plant|equipment|furniture|fixture|asset|capital|vehicle|computer|ride (purchase|installation)|installation|interior|land)')`;
     const MONEY = Prisma.sql`(l.ledger_name ~* '(bank|cash|petty|upi|card|paytm|phonepe|gpay|razorpay|hdfc|icici|sbi|axis|kotak|indusind|federal|canara|iob|indian bank|yes bank|suspense)')`;
     const [sales, lines, coverage] = await Promise.all([
       this.prisma.$queryRaw<any[]>`
         SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month,
           SUM(CASE WHEN v.voucher_type = 'Sales' AND l.amount > 0 AND NOT ${TAX} THEN l.amount WHEN v.voucher_type = 'Credit Note' AND l.amount < 0 AND NOT ${TAX} THEN l.amount ELSE 0 END) AS sales,
-          SUM(CASE WHEN v.voucher_type = 'Purchase' AND l.amount < 0 AND NOT ${TAX} THEN -l.amount WHEN v.voucher_type = 'Debit Note' AND l.amount > 0 AND NOT ${TAX} THEN -l.amount ELSE 0 END) AS purchases
+          SUM(CASE WHEN v.voucher_type = 'Purchase' AND l.amount < 0 AND NOT ${TAX} AND NOT ${CAPEX} THEN -l.amount WHEN v.voucher_type = 'Debit Note' AND l.amount > 0 AND NOT ${TAX} AND NOT ${CAPEX} THEN -l.amount ELSE 0 END) AS purchases,
+          SUM(CASE WHEN v.voucher_type = 'Purchase' AND l.amount < 0 AND NOT ${TAX} AND ${CAPEX} THEN -l.amount WHEN v.voucher_type = 'Debit Note' AND l.amount > 0 AND NOT ${TAX} AND ${CAPEX} THEN -l.amount ELSE 0 END) AS capex,
+          MAX(v.date) FILTER (WHERE v.voucher_type = 'Sales') AS last_sale
         ${base} GROUP BY 1, 2 ORDER BY 1, 2`,
       this.prisma.$queryRaw<any[]>`
         SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, l.ledger_name AS ledger, SUM(-l.amount) AS amount
         ${base} AND v.voucher_type IN ('Payment', 'Journal') AND l.amount < 0 AND NOT ${TAX} AND NOT ${MONEY}
+          AND l.ledger_name !~* '(payable|outstanding|provision|advance|deposit|loan|capital|drawings|director|partner|creditor|debtor|receivable|prepaid|suspense|reserve|investment|asset|fabrication|erection|construction)'
           AND l.ledger_name NOT IN (SELECT DISTINCT v2.party_ledger FROM tally_voucher v2 WHERE v2.company_id = v.company_id AND v2.voucher_type IN ('Purchase', 'Debit Note', 'Sales') AND v2.party_ledger IS NOT NULL)
         GROUP BY 1, 2, 3`,
       this.prisma.$queryRaw<any[]>`
@@ -161,15 +166,15 @@ export class TallyRegisterService {
         FROM tally_voucher v JOIN tally_company c ON c.id = v.company_id WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co} GROUP BY 1, 2`,
     ]);
     const n = (v: unknown) => Number(v ?? 0);
-    type Row = { company: string; month: string; sales: number; purchases: number; expenses: number; byCategory: Record<string, number>; unclear: number; types: string[] };
+    type Row = { company: string; month: string; sales: number; purchases: number; capex: number; expenses: number; byCategory: Record<string, number>; unclear: number; types: string[]; lastSale: string | null };
     const map = new Map<string, Row>();
     const get = (company: string, month: string) => {
       const k = `${company}|${month}`;
       let r = map.get(k);
-      if (!r) map.set(k, (r = { company, month, sales: 0, purchases: 0, expenses: 0, byCategory: {}, unclear: 0, types: [] }));
+      if (!r) map.set(k, (r = { company, month, sales: 0, purchases: 0, capex: 0, expenses: 0, byCategory: {}, unclear: 0, types: [], lastSale: null }));
       return r;
     };
-    for (const r of sales) Object.assign(get(r.company, r.month), { sales: n(r.sales), purchases: n(r.purchases) });
+    for (const r of sales) Object.assign(get(r.company, r.month), { sales: n(r.sales), purchases: n(r.purchases), capex: n(r.capex), lastSale: r.last_sale ? new Date(r.last_sale).toISOString().slice(0, 10) : null });
     for (const r of coverage) get(r.company, r.month).types = r.types;
     const ledgers = new Map<string, { company: string; ledger: string; category: string | null; amount: number }>();
     for (const r of lines) {
@@ -189,14 +194,18 @@ export class TallyRegisterService {
     const months = rows.map((r) => {
       const profit = r.sales - r.purchases - r.expenses;
       const missing = ['Sales', 'Purchase', 'Payment', 'Journal'].filter((x) => !r.types.includes(x));
-      return { ...r, profit, margin: r.sales ? profit / r.sales : null, missing };
+      // A month is incomplete while it is running, or when sales stop well before its end.
+      const end = new Date(Date.UTC(Number(r.month.slice(0, 4)), Number(r.month.slice(5)), 0)).toISOString().slice(0, 10);
+      const partial = r.month >= new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 7) || !r.lastSale || r.lastSale < addDaysIso(end, -3);
+      return { ...r, profit, margin: r.sales ? profit / r.sales : null, missing, partial };
     });
     const companies = [...new Set(months.map((m) => m.company))].map((name) => {
-      const ms = months.filter((m) => m.company === name);
-      const sum = (k: 'sales' | 'purchases' | 'expenses' | 'unclear' | 'profit') => ms.reduce((s2, m) => s2 + m[k], 0);
+      // Totals cover complete months only, so a half-uploaded month does not distort the picture.
+      const ms = months.filter((m) => m.company === name && !m.partial);
+      const sum = (k: 'sales' | 'purchases' | 'capex' | 'expenses' | 'unclear' | 'profit') => ms.reduce((s2, m) => s2 + m[k], 0);
       const byCategory: Record<string, number> = {};
       for (const m of ms) for (const [k, v] of Object.entries(m.byCategory)) byCategory[k] = (byCategory[k] ?? 0) + v;
-      return { company: name, sales: sum('sales'), purchases: sum('purchases'), expenses: sum('expenses'), unclear: sum('unclear'), profit: sum('profit'), margin: sum('sales') ? sum('profit') / sum('sales') : null, byCategory, months: ms.length };
+      return { company: name, sales: sum('sales'), purchases: sum('purchases'), capex: sum('capex'), expenses: sum('expenses'), unclear: sum('unclear'), profit: sum('profit'), margin: sum('sales') ? sum('profit') / sum('sales') : null, byCategory, months: ms.length };
     });
     const all = [...ledgers.values()].sort((a, b) => b.amount - a.amount);
     return {
@@ -205,10 +214,12 @@ export class TallyRegisterService {
       months,
       topExpenses: all.filter((l) => l.category).slice(0, 25),
       unclear: all.filter((l) => !l.category).slice(0, 25),
-      note: 'Estimated from the uploaded registers. Costs = purchases + expense ledgers in Payment and Journal vouchers; supplier payments, bank, cash and tax lines are left out. Months missing the Payment or Journal register under-count costs. The final P&L needs the ledger groups from Tally.',
+      note: 'Estimated from the uploaded registers. Costs = purchases (excluding asset buys, shown as capital spend) + expense ledgers in Payment and Journal vouchers; supplier payments, payables, advances, bank, cash and tax lines are left out. Company totals count complete months only. The final P&L needs the ledger groups from Tally.',
     };
   }
 }
+
+const addDaysIso = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const CATEGORIES: [string, RegExp][] = [
   ['Salaries & staff', /salar|wage|bonus|incentive|\besi\b|\bpf\b|provident|gratuity|staff welfare|staff food|uniform|stipend|overtime/i],

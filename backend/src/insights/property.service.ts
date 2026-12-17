@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { redact, Rating, THEMES, Theme } from './comments';
 import { MIN_DAYS, predict } from './forecast';
 import { propertyOf } from './property-of';
+import { roundForAi } from './page-ai.service';
 
 /** The three VGP properties on the AI Analytics page, and the revenue lines that belong to each. */
 export const PROPERTIES = [
@@ -282,7 +283,7 @@ export class PropertyService {
             google: google ? { note: 'current figures, not limited to the period', rating: google.rating, totalReviews: google.total, newReviewsLast90Days: google.new90, averageOfNewReviews: google.avg90, unansweredLast90Days: google.unanswered90, latestLowReview: google.lowReview?.text ?? null } : 'Google profile not verified or no reviews yet',
             survey: survey ? { period: `${survey.from} to ${survey.to}`, responses: survey.responses, recommendationScoreNPS: survey.nps, ratings: survey.ratings, visitorsAskFor: survey.wishes, complaintThemes: survey.themes.map((t) => ({ theme: t.theme, mentions: t.mentions, whatVisitorsSay: t.summary })) } : 'no survey uploaded for this property',
           };
-          const ai = await this.ai.json<Briefing>(BRIEF_SYSTEM, JSON.stringify(facts, null, 1), BRIEF_SCHEMA, 'medium');
+          const ai = await this.ai.json<Briefing>(BRIEF_SYSTEM, JSON.stringify(facts, roundForAi, 1), BRIEF_SCHEMA, 'medium');
           const brief: Briefing = ai
             ? { headline: ai.headline.slice(0, 260), good: ai.good.slice(0, 3), watch: ai.watch.slice(0, 3), next: ai.next.slice(0, 3) }
             : {

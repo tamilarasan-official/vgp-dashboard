@@ -6,10 +6,10 @@ import { PageAi } from '@/components/page-ai';
 import { ShopCostForm } from './shop-costs';
 import { tallyRange } from './summary';
 
-type Month = { company: string; month: string; sales: number; purchases: number; expenses: number; unclear: number; profit: number; margin: number | null; missing: string[]; byCategory: Record<string, number> };
+type Month = { company: string; month: string; sales: number; purchases: number; capex: number; expenses: number; unclear: number; profit: number; margin: number | null; missing: string[]; partial: boolean; byCategory: Record<string, number> };
 type Profit = {
   range: { from: string; to: string };
-  companies: { company: string; sales: number; purchases: number; expenses: number; unclear: number; profit: number; margin: number | null; byCategory: Record<string, number>; months: number }[];
+  companies: { company: string; sales: number; purchases: number; capex: number; expenses: number; unclear: number; profit: number; margin: number | null; byCategory: Record<string, number>; months: number }[];
   months: Month[];
   topExpenses: { company: string; ledger: string; category: string | null; amount: number }[];
   unclear: { company: string; ledger: string; amount: number }[];
@@ -50,6 +50,10 @@ export async function TallyProfit({ company, range }: { company?: string; range?
                 <div className="mt-1 text-[12.5px] text-muted">
                   Revenue {fmtINRShort(c.sales)} · purchases {fmtINRShort(c.purchases)} · expenses {fmtINRShort(c.expenses)} · margin {pct(c.margin)}
                 </div>
+                <div className="mt-0.5 text-[12px] text-muted">
+                  {c.months} complete month{c.months === 1 ? '' : 's'}
+                  {c.capex > 0 ? ` · capital spend ${fmtINRShort(c.capex)} (assets, not counted as cost)` : ''}
+                </div>
                 <ul className="mt-3 space-y-1 text-[12.5px]">
                   {Object.entries(c.byCategory)
                     .sort((a, b) => b[1] - a[1])
@@ -75,21 +79,24 @@ export async function TallyProfit({ company, range }: { company?: string; range?
                   <th className="border-b border-line pb-2 text-right font-medium">Revenue</th>
                   <th className="border-b border-line pb-2 text-right font-medium">Purchases</th>
                   <th className="border-b border-line pb-2 text-right font-medium">Expenses</th>
+                  <th className="border-b border-line pb-2 text-right font-medium">Capital spend</th>
                   <th className="border-b border-line pb-2 text-right font-medium">Profit / loss</th>
                   <th className="border-b border-line pb-2 text-right font-medium">Margin</th>
                 </tr>
               </thead>
               <tbody>
                 {[...p.months].reverse().map((m) => (
-                  <tr key={`${m.company}${m.month}`} className="border-b border-line/60">
+                  <tr key={`${m.company}${m.month}`} className={`border-b border-line/60 ${m.partial ? 'opacity-55' : ''}`}>
                     <td className="py-2 pr-3">{monthName(m.month)}</td>
                     <td className="py-2 pr-3">
                       {short(m.company)}
-                      {m.missing.length > 0 && <span className="block text-[11px] text-amber-600 dark:text-amber-400">no {m.missing.join(', ')} register uploaded</span>}
+                      {m.partial && <span className="block text-[11px] text-amber-600 dark:text-amber-400">incomplete month – not in the totals</span>}
+                      {!m.partial && m.missing.length > 0 && <span className="block text-[11px] text-amber-600 dark:text-amber-400">no {m.missing.join(', ')} register uploaded</span>}
                     </td>
                     <td className="py-2 pr-3 text-right">{fmtINRShort(m.sales)}</td>
                     <td className="py-2 pr-3 text-right">{fmtINRShort(m.purchases)}</td>
                     <td className="py-2 pr-3 text-right">{fmtINRShort(m.expenses)}</td>
+                    <td className="py-2 pr-3 text-right text-muted">{m.capex ? fmtINRShort(m.capex) : '–'}</td>
                     <td className="py-2 pr-3 text-right font-medium">{pl(m.profit)}</td>
                     <td className="py-2 text-right">{pct(m.margin)}</td>
                   </tr>
