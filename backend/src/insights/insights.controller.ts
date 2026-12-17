@@ -74,6 +74,13 @@ export class InsightsController {
     return this.feedback.issues(90);
   }
 
+  /** Feedback page: each property's latest survey report, vs its previous one. */
+  @Get('feedback/properties')
+  @Perm('feedback.view', 'feedback.upload')
+  feedbackByProperty() {
+    return this.feedback.byProperty();
+  }
+
   @Post('issues/:uploadId/read')
   @Perm('feedback.upload', 'notify')
   readAgain(@Param('uploadId', ParseIntPipe) id: number) {

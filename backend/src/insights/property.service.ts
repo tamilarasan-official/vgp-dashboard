@@ -6,6 +6,7 @@ import { addDays, dateRange, fmtDay, istToday, monthEnd, toDbDate, weekday } fro
 import { PrismaService } from '../prisma/prisma.service';
 import { redact, Rating, THEMES, Theme } from './comments';
 import { MIN_DAYS, predict } from './forecast';
+import { propertyOf } from './property-of';
 
 /** The three VGP properties on the AI Analytics page, and the revenue lines that belong to each. */
 export const PROPERTIES = [
@@ -118,12 +119,8 @@ export class PropertyService {
 
   /** The latest survey upload that belongs to this property (by its note or file name). */
   private async survey(code: PropCode) {
-    const ups = await this.prisma.upload.findMany({ where: { source: 'thoughtmetrics' }, orderBy: { uploadedAt: 'desc' }, take: 40, select: { id: true, fileName: true, note: true, periodFrom: true, periodTo: true, rowCount: true } });
-    const owner = (u: { fileName: string; note: string | null }) => {
-      const s = `${u.note ?? ''} ${u.fileName}`;
-      return PROPERTIES.find((p) => p.code !== 'WW' && p.words.test(s))?.code ?? 'WW';
-    };
-    const u = ups.find((x) => owner(x) === code);
+    const ups = await this.prisma.upload.findMany({ where: { source: 'thoughtmetrics' }, orderBy: { uploadedAt: 'desc' }, take: 60, select: { id: true, fileName: true, note: true, company: true, periodFrom: true, periodTo: true, rowCount: true } });
+    const u = ups.find((x) => propertyOf(x) === code);
     if (!u) return null;
     const [report, issues] = await Promise.all([
       this.prisma.insightReport.findFirst({ where: { kind: 'feedback', uploadId: u.id }, orderBy: { createdAt: 'desc' }, select: { data: true } }),

@@ -9,11 +9,14 @@ type Props = {
   companies: string[];
   hint: string;
   multiple?: boolean;
+  /** Upload box for one fixed company / property (no picker). */
+  fixedCompany?: string;
+  title?: string;
 };
 
 const field = 'mt-1 w-full rounded-xl border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent';
 
-export function UploadForm({ source, reportTypes, companies, hint, multiple = false }: Props) {
+export function UploadForm({ source, reportTypes, companies, hint, multiple = false, fixedCompany, title }: Props) {
   const [state, action, pending] = useActionState<UploadState, FormData>(async (prev, form) => {
     const r = await uploadFile(prev, form);
     if (r.ok) formRef.current?.reset();
@@ -23,10 +26,11 @@ export function UploadForm({ source, reportTypes, companies, hint, multiple = fa
 
   return (
     <form ref={formRef} action={action} className="surface rounded-[26px] border border-line p-5">
-      <h2 className="font-semibold">Upload a report</h2>
+      <h2 className="font-semibold">{title ?? 'Upload a report'}</h2>
       <p className="mb-4 text-xs text-muted">{hint}</p>
       <input type="hidden" name="source" value={source} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {fixedCompany && <input type="hidden" name="company" value={fixedCompany} />}
+      <div className={`grid gap-3 ${fixedCompany ? '' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
         <label className="text-sm">
           <span className="text-muted">Report</span>
           <select name="reportType" className={field} required>
@@ -35,7 +39,7 @@ export function UploadForm({ source, reportTypes, companies, hint, multiple = fa
             ))}
           </select>
         </label>
-        {companies.length > 0 && (
+        {!fixedCompany && companies.length > 0 && (
           <label className="text-sm">
             <span className="text-muted">Company</span>
             <select name="company" className={field}>
@@ -55,7 +59,7 @@ export function UploadForm({ source, reportTypes, companies, hint, multiple = fa
           <input type="date" name="periodTo" className={field} />
         </label>
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[2fr_3fr_auto] sm:items-end">
+      <div className={`mt-3 grid gap-3 ${fixedCompany ? '' : 'sm:grid-cols-[2fr_3fr_auto] sm:items-end'}`}>
         <label className="text-sm">
           <span className="text-muted">{multiple ? 'Files (select one or more) – .xlsx, .xls, .csv, .pdf – max 15 MB each' : 'File (.xlsx, .xls, .csv, .pdf – max 15 MB)'}</span>
           <input type="file" name="file" accept=".xlsx,.xls,.csv,.pdf" required multiple={multiple} className={`${field} file:mr-3 file:rounded file:border-0 file:bg-subtle file:px-2 file:py-1`} />

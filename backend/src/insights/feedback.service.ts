@@ -5,6 +5,7 @@ import { AlertSettingsService } from '../core/alert-settings.service';
 import { NotificationService } from '../core/notification.service';
 import { addDays, fmtIst, istToday, toDbDate } from '../common/ist-date';
 import { PrismaService } from '../prisma/prisma.service';
+import { FEEDBACK_PROPERTIES, FeedbackProp, propertyName, propertyOf } from './property-of';
 import { Rating, readSurvey, redact, Sheet, tagByWords, Tagged, Theme, THEME_KEYS, THEMES } from './comments';
 
 const CHUNK = 60; // comments per AI request
@@ -68,7 +69,7 @@ export class FeedbackService {
     if (this.busy.has(batch)) return { ok: false, message: 'This report is already being read' };
     this.busy.add(batch);
     try {
-      const u = await this.prisma.upload.findUnique({ where: { id }, select: { source: true, fileName: true, sheets: true, periodFrom: true, periodTo: true, uploadedAt: true } });
+      const u = await this.prisma.upload.findUnique({ where: { id }, select: { source: true, fileName: true, note: true, company: true, sheets: true, periodFrom: true, periodTo: true, uploadedAt: true } });
       if (!u || u.source !== 'thoughtmetrics') return { ok: false, message: 'Report not found' };
       const uploaded = iso(new Date(u.uploadedAt.getTime() + 330 * 60_000));
       const to = u.periodTo ? iso(u.periodTo) : uploaded;
@@ -97,7 +98,8 @@ export class FeedbackService {
         bad.length ? `Most complaints: ${bad.slice(0, 3).map((i) => `${THEMES[i.theme]} (${i.negatives})`).join(', ')}.` : 'No complaints found in the comments.',
       ].filter(Boolean).join(' ');
       await this.store(batch, r.issues, { ...base, text, source: r.byAi ? 'ai' : 'basic', data: { comments: Math.min(survey.comments.length, MAX_COMMENTS), ratings: survey.ratings, nps: survey.nps } }, { source: 'thoughtmetrics', uploadId: id, day: to, comments: Math.min(survey.comments.length, MAX_COMMENTS) });
-      await this.alert(batch, 'survey report', r.issues, survey.ratings, to);
+      const prop = propertyOf(u);
+      await this.alert(batch, `${propertyName(prop)} survey report`, r.issues, survey.ratings, to, prop);
       return { ok: true, message: text };
     } catch (e) {
       this.logger.error(`Reading upload ${id} failed: ${(e as Error).message}`);
@@ -170,12 +172,14 @@ export class FeedbackService {
   }
 
   /** One notification per report, listing the complaints that repeat or are serious. */
-  private async alert(batch: string, what: string, issues: IssueRow[], ratings: Rating[], day: string) {
+  private async alert(batch: string, what: string, issues: IssueRow[], ratings: Rating[], day: string, prop?: FeedbackProp) {
     const { repeatCount } = await this.settings.get();
-    const before = await this.prisma.feedbackIssue.findMany({
+    const all = await this.prisma.feedbackIssue.findMany({
       where: { batch: { not: batch }, negatives: { gt: 0 }, day: { gte: toDbDate(addDays(day, -90)), lte: toDbDate(day) } },
-      select: { theme: true, negatives: true },
+      select: { theme: true, negatives: true, upload: { select: { company: true, note: true, fileName: true } } },
     });
+    // A survey only repeats complaints from earlier surveys of the same property.
+    const before = prop ? all.filter((b) => b.upload && propertyOf(b.upload) === prop) : all;
     const lines: string[] = [];
     let serious = false;
     for (const i of issues) {
@@ -194,9 +198,9 @@ export class FeedbackService {
     await this.notes.raiseOnce({
       topic: 'feedback',
       severity: serious ? 'critical' : 'warning',
-      title: serious ? 'Serious visitor complaint' : 'Visitor complaints keep repeating',
+      title: `${prop ? `${propertyName(prop)}: ` : ''}${serious ? 'Serious visitor complaint' : 'Visitor complaints keep repeating'}`,
       body: [`From the ${what}:`, ...lines].join('\n'),
-      link: '/feedback',
+      link: prop ? `/feedback?p=${prop}` : '/feedback',
       perm: 'feedback.view',
       key: `feedback:${batch}`,
     });
@@ -234,6 +238,67 @@ export class FeedbackService {
       repeatCount,
       themes,
       reports: reports.map((r) => ({ uploadId: r.uploadId, title: r.title, text: r.text, source: r.source, periodTo: iso(r.periodTo), createdAt: r.createdAt, data: r.data })),
+    };
+  }
+
+  /** Feedback page: each property's latest survey, compared with its previous one, and its report history. */
+  async byProperty() {
+    const ups = await this.prisma.upload.findMany({
+      where: { source: 'thoughtmetrics' },
+      orderBy: { uploadedAt: 'desc' },
+      take: 120,
+      select: { id: true, fileName: true, note: true, company: true, periodFrom: true, periodTo: true, rowCount: true, uploadedAt: true, reportType: true, uploadedBy: { select: { name: true } } },
+    });
+    const ids = ups.map((u) => u.id);
+    const [reports, issues] = await Promise.all([
+      this.prisma.insightReport.findMany({ where: { kind: 'feedback', uploadId: { in: ids } }, orderBy: { createdAt: 'desc' }, select: { uploadId: true, text: true, source: true, data: true } }),
+      this.prisma.feedbackIssue.findMany({ where: { uploadId: { in: ids } }, select: { uploadId: true, theme: true, negatives: true, positives: true, serious: true, summary: true, comments: true } }),
+    ]);
+    const reportOf = (id: number) => reports.find((r) => r.uploadId === id);
+    const describe = (u: (typeof ups)[number]) => {
+      const r = reportOf(u.id);
+      const data = (r?.data ?? {}) as { ratings?: Rating[]; nps?: number | null; comments?: number };
+      const mine = issues.filter((i) => i.uploadId === u.id);
+      return {
+        uploadId: u.id,
+        fileName: u.fileName,
+        note: u.note,
+        reportType: u.reportType,
+        from: u.periodFrom ? iso(u.periodFrom) : null,
+        to: u.periodTo ? iso(u.periodTo) : null,
+        uploadedAt: u.uploadedAt,
+        uploadedBy: u.uploadedBy.name,
+        responses: Math.max(0, u.rowCount - 1),
+        summary: r?.text ?? null,
+        source: r?.source ?? null,
+        nps: data.nps ?? null,
+        comments: data.comments ?? mine[0]?.comments ?? 0,
+        ratings: (data.ratings ?? []).map((x) => ({ question: x.question, average: x.average, outOf: x.outOf, answers: x.answers })),
+        themes: mine
+          .filter((i) => i.negatives || i.positives)
+          .sort((a, b) => b.serious - a.serious || b.negatives - a.negatives)
+          .map((i) => ({ theme: i.theme, label: THEMES[i.theme as Theme] ?? i.theme, negatives: i.negatives, positives: i.positives, serious: i.serious, summary: i.summary })),
+      };
+    };
+    return {
+      properties: FEEDBACK_PROPERTIES.map((p) => {
+        const list = ups.filter((u) => propertyOf(u) === p.code);
+        const latest = list[0] ? describe(list[0]) : null;
+        const previous = list[1] ? describe(list[1]) : null;
+        return {
+          code: p.code,
+          name: p.name,
+          latest: latest && {
+            ...latest,
+            themes: latest.themes.map((t) => ({ ...t, previous: previous?.themes.find((x) => x.theme === t.theme)?.negatives ?? null })),
+          },
+          previous: previous && { uploadId: previous.uploadId, from: previous.from, to: previous.to, nps: previous.nps, responses: previous.responses },
+          history: list.slice(0, 12).map((u) => {
+            const d = describe(u);
+            return { uploadId: d.uploadId, fileName: d.fileName, from: d.from, to: d.to, uploadedAt: d.uploadedAt, uploadedBy: d.uploadedBy, responses: d.responses, nps: d.nps, complaints: d.themes.reduce((s, t) => s + t.negatives, 0), chosen: !!FEEDBACK_PROPERTIES.find((x) => x.name === u.company) };
+          }),
+        };
+      }),
     };
   }
 }

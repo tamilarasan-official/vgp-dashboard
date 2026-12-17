@@ -17,7 +17,7 @@ export const UPLOAD_SOURCES = {
   thoughtmetrics: {
     label: 'Customer Feedback (Thought Metrics)',
     reportTypes: ['survey_responses', 'nps_summary', 'other'],
-    companies: [] as string[],
+    companies: ['Wonder World', 'Ice Rink', 'Velocity'], // here: the property the report is about
     viewPerm: 'feedback.view',
     uploadPerm: 'feedback.upload',
   },
@@ -114,6 +114,7 @@ export class UploadsService {
     if (buf.length > MAX_BYTES) throw new BadRequestException('File is larger than 15 MB');
     let reportType = (cfg.reportTypes as readonly string[]).includes(String(body.reportType)) ? String(body.reportType) : 'other';
     let company = body.company && (cfg.companies as readonly string[]).includes(body.company) ? body.company : null;
+    if (source === 'thoughtmetrics' && !company) throw new BadRequestException('Choose which property this report is for: Wonder World, Ice Rink or Velocity.');
     const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? toDbDate(v) : null);
 
     let sheets: { name: string; rows: Cell[][] }[] | null = null;

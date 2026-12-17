@@ -31,6 +31,8 @@ type Props = {
   hint: string;
   emptyText: string;
   top?: React.ReactNode;
+  /** One upload box per company / property instead of a single form with a picker. */
+  slots?: { company: string; title: string; hint: string }[];
 };
 
 const fmtCell = (c: Cell) => (c == null ? '' : typeof c === 'number' ? c.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : c);
@@ -54,7 +56,16 @@ export async function UploadSection(p: Props) {
 
       {p.top}
 
-      {canUpload && <UploadForm source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={p.hint} multiple={p.source === 'tally'} />}
+      {canUpload &&
+        (p.slots ? (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {p.slots.map((sl) => (
+              <UploadForm key={sl.company} source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={sl.hint} fixedCompany={sl.company} title={sl.title} />
+            ))}
+          </div>
+        ) : (
+          <UploadForm source={p.source} reportTypes={p.reportTypes} companies={p.companies} hint={p.hint} multiple={p.source === 'tally'} />
+        ))}
 
       {!latest?.length ? (
         <p className="rounded-[26px] border border-dashed border-line bg-card p-8 text-center text-sm text-muted">{p.emptyText}</p>
