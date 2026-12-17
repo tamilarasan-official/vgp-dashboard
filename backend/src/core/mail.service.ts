@@ -2,23 +2,35 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createTransport, Transporter } from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service';
 import { Topic } from './alert-settings.service';
+import { LOGO_PNG_BASE64 } from './logo';
 
 const env = (k: string) => process.env[k]?.trim() || '';
 export const DASHBOARD_URL = (env('DASHBOARD_URL') || 'https://dashboard.vgpwonderworld.com').replace(/\/$/, '');
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** Simple, light mail layout that works in Gmail and Outlook (inline styles, tables). `body` is trusted HTML. */
-export function mailLayout(title: string, body: string, link?: { href: string; label: string }) {
-  return `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#111827">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden">
-<tr><td style="background:#111827;color:#ffffff;padding:16px 24px;font-size:13px">VGP Wonder World · Executive Dashboard</td></tr>
-<tr><td style="padding:24px"><h1 style="margin:0 0 14px;font-size:20px;font-weight:600">${esc(title)}</h1>
-<div style="font-size:14px;line-height:1.55">${body}</div>
-${link ? `<p style="margin:22px 0 0"><a href="${esc(DASHBOARD_URL + link.href)}" style="display:inline-block;background:#f97316;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600">${esc(link.label)}</a></p>` : ''}
+/**
+ * Mail layout that works in Gmail, Outlook and phones (tables, inline styles). `body` is trusted HTML.
+ * `preview` is the line mail apps show next to the subject.
+ */
+export function mailLayout(title: string, body: string, link?: { href: string; label: string }, opts: { preview?: string; kicker?: string } = {}) {
+  const preview = opts.preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(opts.preview)}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>` : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#eef1f6;font-family:Arial,Helvetica,sans-serif;color:#0f172a">${preview}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6;padding:24px 10px"><tr><td align="center">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%">
+<tr><td style="background:#0b1f3a;background-image:linear-gradient(135deg,#0b1f3a 0%,#123b6b 60%,#0e7c66 100%);border-radius:18px 18px 0 0;padding:22px 26px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="vertical-align:middle"><img src="cid:vgplogo" width="96" height="64" alt="VGP Wonder World" style="display:block;border:0;width:96px;height:64px"></td>
+<td style="vertical-align:middle;text-align:right;color:#cfe0f5;font-size:12px;line-height:1.5">${esc(opts.kicker ?? 'Executive Dashboard')}<br><span style="color:#ffffff;font-size:18px;font-weight:700">${esc(title)}</span></td>
+</tr></table></td></tr>
+<tr><td style="background:#ffffff;padding:24px 26px 8px;font-size:14px;line-height:1.55">${body}
+${link ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 18px"><tr><td style="background:#f97316;border-radius:999px"><a href="${esc(DASHBOARD_URL + link.href)}" style="display:inline-block;padding:11px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700">${esc(link.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
-<tr><td style="padding:14px 24px;border-top:1px solid #e5e7eb;font-size:11.5px;color:#6b7280">You get this mail because the dashboard owner added you under Alerts &amp; Mail. Ask them to change or stop it. Confidential – please do not forward.</td></tr>
+<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 18px 18px;padding:14px 26px;font-size:11.5px;line-height:1.5;color:#64748b">
+VGP Wonder World · Executive Dashboard · <a href="${esc(DASHBOARD_URL)}" style="color:#64748b">${esc(DASHBOARD_URL.replace(/^https?:\/\//, ''))}</a><br>
+You get this because the dashboard owner added you under Alerts &amp; Mail. To change or stop these mails, open <a href="${esc(DASHBOARD_URL + '/admin/notifications')}" style="color:#64748b">Alerts &amp; Mail</a> or reply to this mail.
+</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -72,7 +84,18 @@ export class MailService {
       const text = html.replace(/<(style|head)[\s\S]*?<\/\1>/g, '').replace(/<\/(p|tr|h1|li|div)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
       const tx = this.tx();
       for (const addr of to) {
-        await tx.sendMail({ from: { name: 'VGP Dashboard', address: this.sender() }, to: addr, replyTo: this.sender(), subject, html, text });
+        await tx.sendMail({
+          from: { name: 'VGP Dashboard', address: this.sender() },
+          to: addr,
+          replyTo: this.sender(),
+          subject,
+          html,
+          text,
+          // The logo travels inside the mail (no remote images, which spam filters and mail apps distrust).
+          attachments: html.includes('cid:vgplogo') ? [{ filename: 'vgp-logo.png', content: Buffer.from(LOGO_PNG_BASE64, 'base64'), cid: 'vgplogo', contentDisposition: 'inline' }] : [],
+          // A clear way to stop the mails helps the sender's standing with Gmail and Outlook.
+          headers: { 'List-Unsubscribe': `<mailto:${this.sender()}?subject=Stop%20dashboard%20mails>, <${DASHBOARD_URL}/admin/notifications>`, 'X-Entity-Ref-ID': `${topic}-${Date.now()}` },
+        });
       }
       await log('sent');
       return to.length;
