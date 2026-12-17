@@ -29,7 +29,7 @@ const ORDER = ['Sales', 'Credit Note', 'Receipt', 'Purchase', 'Debit Note', 'Pay
 const TALLY_RANGES = [...RANGES, { key: 'fy', label: 'Financial year' }] as const;
 
 /** Range for the accounts page: the usual tabs plus the financial year (default, as Tally is uploaded with a lag). */
-function tallyRange(key?: string) {
+export function tallyRange(key?: string) {
   if (key && key !== 'fy' && RANGES.some((r) => r.key === key)) return resolveRange(key);
   const t = istToday();
   const y = Number(t.slice(0, 4));

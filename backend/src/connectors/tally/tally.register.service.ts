@@ -132,4 +132,95 @@ export class TallyRegisterService {
       coverage: coverage.map((r) => ({ company: r.company, type: r.type, first: r.first, last: r.last, vouchers: r.vouchers })),
     };
   }
+
+  /**
+   * Profit or loss per company and month, estimated from the uploaded registers (no ledger groups needed):
+   * revenue = net sales, costs = net purchases + expense ledgers debited in Payment and Journal vouchers.
+   * Supplier settlements, bank / cash / card ledgers and tax lines are left out; unclear ledgers are listed, not counted.
+   */
+  async profit(from: string, to: string, company?: string) {
+    const f = toDbDate(from);
+    const t = toDbDate(to);
+    const co = company ? Prisma.sql`AND c.name = ${company}` : Prisma.empty;
+    const base = Prisma.sql`FROM tally_voucher_line l JOIN tally_voucher v ON v.id = l.voucher_id JOIN tally_company c ON c.id = v.company_id
+      WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co}`;
+    const MONEY = Prisma.sql`(l.ledger_name ~* '(bank|cash|petty|upi|card|paytm|phonepe|gpay|razorpay|hdfc|icici|sbi|axis|kotak|indusind|federal|canara|iob|indian bank|yes bank|suspense)')`;
+    const [sales, lines, coverage] = await Promise.all([
+      this.prisma.$queryRaw<any[]>`
+        SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month,
+          SUM(CASE WHEN v.voucher_type = 'Sales' AND l.amount > 0 AND NOT ${TAX} THEN l.amount WHEN v.voucher_type = 'Credit Note' AND l.amount < 0 AND NOT ${TAX} THEN l.amount ELSE 0 END) AS sales,
+          SUM(CASE WHEN v.voucher_type = 'Purchase' AND l.amount < 0 AND NOT ${TAX} THEN -l.amount WHEN v.voucher_type = 'Debit Note' AND l.amount > 0 AND NOT ${TAX} THEN -l.amount ELSE 0 END) AS purchases
+        ${base} GROUP BY 1, 2 ORDER BY 1, 2`,
+      this.prisma.$queryRaw<any[]>`
+        SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, l.ledger_name AS ledger, SUM(-l.amount) AS amount
+        ${base} AND v.voucher_type IN ('Payment', 'Journal') AND l.amount < 0 AND NOT ${TAX} AND NOT ${MONEY}
+          AND l.ledger_name NOT IN (SELECT DISTINCT v2.party_ledger FROM tally_voucher v2 WHERE v2.company_id = v.company_id AND v2.voucher_type IN ('Purchase', 'Debit Note', 'Sales') AND v2.party_ledger IS NOT NULL)
+        GROUP BY 1, 2, 3`,
+      this.prisma.$queryRaw<any[]>`
+        SELECT c.name AS company, to_char(v.date, 'YYYY-MM') AS month, array_agg(DISTINCT v.voucher_type) AS types
+        FROM tally_voucher v JOIN tally_company c ON c.id = v.company_id WHERE v.date BETWEEN ${f} AND ${t} AND ${LIVE} ${co} GROUP BY 1, 2`,
+    ]);
+    const n = (v: unknown) => Number(v ?? 0);
+    type Row = { company: string; month: string; sales: number; purchases: number; expenses: number; byCategory: Record<string, number>; unclear: number; types: string[] };
+    const map = new Map<string, Row>();
+    const get = (company: string, month: string) => {
+      const k = `${company}|${month}`;
+      let r = map.get(k);
+      if (!r) map.set(k, (r = { company, month, sales: 0, purchases: 0, expenses: 0, byCategory: {}, unclear: 0, types: [] }));
+      return r;
+    };
+    for (const r of sales) Object.assign(get(r.company, r.month), { sales: n(r.sales), purchases: n(r.purchases) });
+    for (const r of coverage) get(r.company, r.month).types = r.types;
+    const ledgers = new Map<string, { company: string; ledger: string; category: string | null; amount: number }>();
+    for (const r of lines) {
+      const cat = expenseCategory(r.ledger);
+      const row = get(r.company, r.month);
+      const a = n(r.amount);
+      if (cat) {
+        row.expenses += a;
+        row.byCategory[cat] = (row.byCategory[cat] ?? 0) + a;
+      } else row.unclear += a;
+      const lk = `${r.company}|${r.ledger}`;
+      const e = ledgers.get(lk) ?? { company: r.company, ledger: r.ledger, category: cat, amount: 0 };
+      e.amount += a;
+      ledgers.set(lk, e);
+    }
+    const rows = [...map.values()].sort((a, b) => a.company.localeCompare(b.company) || a.month.localeCompare(b.month));
+    const months = rows.map((r) => {
+      const profit = r.sales - r.purchases - r.expenses;
+      const missing = ['Sales', 'Purchase', 'Payment', 'Journal'].filter((x) => !r.types.includes(x));
+      return { ...r, profit, margin: r.sales ? profit / r.sales : null, missing };
+    });
+    const companies = [...new Set(months.map((m) => m.company))].map((name) => {
+      const ms = months.filter((m) => m.company === name);
+      const sum = (k: 'sales' | 'purchases' | 'expenses' | 'unclear' | 'profit') => ms.reduce((s2, m) => s2 + m[k], 0);
+      const byCategory: Record<string, number> = {};
+      for (const m of ms) for (const [k, v] of Object.entries(m.byCategory)) byCategory[k] = (byCategory[k] ?? 0) + v;
+      return { company: name, sales: sum('sales'), purchases: sum('purchases'), expenses: sum('expenses'), unclear: sum('unclear'), profit: sum('profit'), margin: sum('sales') ? sum('profit') / sum('sales') : null, byCategory, months: ms.length };
+    });
+    const all = [...ledgers.values()].sort((a, b) => b.amount - a.amount);
+    return {
+      range: { from, to },
+      companies,
+      months,
+      topExpenses: all.filter((l) => l.category).slice(0, 25),
+      unclear: all.filter((l) => !l.category).slice(0, 25),
+      note: 'Estimated from the uploaded registers. Costs = purchases + expense ledgers in Payment and Journal vouchers; supplier payments, bank, cash and tax lines are left out. Months missing the Payment or Journal register under-count costs. The final P&L needs the ledger groups from Tally.',
+    };
+  }
+}
+
+const CATEGORIES: [string, RegExp][] = [
+  ['Salaries & staff', /salar|wage|bonus|incentive|\besi\b|\bpf\b|provident|gratuity|staff welfare|staff food|uniform|stipend|overtime/i],
+  ['Rent & lease', /\brent|lease|hire charges/i],
+  ['Power, fuel & water', /electric|power|\beb\b|tneb|tangedco|diesel|fuel|petrol|\bgas\b|lpg|generator|water (charges|bill|can|supply)/i],
+  ['Repairs & maintenance', /repair|maintenance|\bamc\b|spares|servic(e|ing) charges|painting|civil work/i],
+  ['Marketing & sales', /advertis|marketing|promotion|digital|social media|printing|pamphlet|banner|hoarding|influencer|commission|discount allowed|brokerage/i],
+  ['Depreciation', /depreciation|amortis/i],
+  ['Interest & bank', /interest|bank charges|finance cost|processing fee|loan charges/i],
+  ['Admin & other', /telephone|internet|broadband|mobile|stationery|insurance|professional|consultan|legal|audit|\bfees?\b|licen[cs]e|subscription|travel|conveyance|transport|freight|courier|security|housekeeping|cleaning|office|general exp|misc|rates and taxes|software|postage|donation|festival|pooja|refreshment|medical|\bexp(enses?)?\b|charges/i],
+];
+/** Expense category of a ledger by its name, or null when the name does not say. */
+export function expenseCategory(ledger: string): string | null {
+  return CATEGORIES.find(([, re]) => re.test(ledger))?.[0] ?? null;
 }

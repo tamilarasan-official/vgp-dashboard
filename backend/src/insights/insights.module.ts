@@ -6,6 +6,9 @@ import { ZohoModule } from '../connectors/zoho/zoho.module';
 import { RetailModule } from '../connectors/retail/retail.module';
 import { SemnoxModule } from '../connectors/semnox/semnox.module';
 import { LeaksService } from './leaks.service';
+import { TallyModule } from '../connectors/tally/tally.module';
+import { ShopsService } from './shops.service';
+import { PageAiService } from './page-ai.service';
 import { DigestService } from './digest.service';
 import { ExportService } from './export.service';
 import { FeedbackService } from './feedback.service';
@@ -16,9 +19,9 @@ import { PropertyService } from './property.service';
 import { RevenueService } from './revenue.service';
 
 @Module({
-  imports: [PetpoojaModule, ZohoModule, GreythrModule, GbpModule, RetailModule, SemnoxModule],
+  imports: [PetpoojaModule, ZohoModule, GreythrModule, GbpModule, RetailModule, SemnoxModule, TallyModule],
   controllers: [InsightsController, NotificationsController, AlertsController],
-  providers: [RevenueService, InsightsService, FeedbackService, MonitorService, DigestService, ExportService, PropertyService, LeaksService],
+  providers: [RevenueService, InsightsService, FeedbackService, MonitorService, DigestService, ExportService, PropertyService, LeaksService, ShopsService, PageAiService],
   exports: [FeedbackService, InsightsService, RevenueService],
 })
 export class InsightsModule {}

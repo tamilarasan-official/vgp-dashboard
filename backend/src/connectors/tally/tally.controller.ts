@@ -50,6 +50,17 @@ export class TallyController {
     private readonly registers: TallyRegisterService,
   ) {}
 
+  /** GET /api/tally/profit?from&to&company - profit or loss per company and month, estimated from the registers. */
+  @Get('profit')
+  @Perm('tally.view')
+  profit(@Query('from') from?: string, @Query('to') to?: string, @Query('company') company?: string) {
+    const end = isIsoDate(to) ? to : istToday();
+    const y = Number(end.slice(0, 4));
+    const start = isIsoDate(from) ? from : Number(end.slice(5, 7)) >= 4 ? `${y}-04-01` : `${y - 1}-04-01`;
+    if (start > end) throw new BadRequestException('from must be before to');
+    return this.registers.profit(start, end, company ? String(company) : undefined);
+  }
+
   /** GET /api/tally/registers?from&to&company - figures from the uploaded voucher registers (default: financial year to today). */
   @Get('registers')
   @Perm('tally.view', 'overview')

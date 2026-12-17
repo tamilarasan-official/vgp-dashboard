@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpException, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpException, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { clientIp, Perm, RequestUser } from '../auth/auth.util';
+import { can, clientIp, Perm, RequestUser } from '../auth/auth.util';
 import { addDays, isIsoDate } from '../common/ist-date';
 import { AlertSettings, AlertSettingsService, TOPIC_KEYS, TOPICS, WATCHED, watchKey } from '../core/alert-settings.service';
 import { AuditService } from '../core/audit.service';
@@ -14,6 +14,8 @@ import { InsightsService } from './insights.service';
 import { MonitorService } from './monitor.service';
 import { PropertyService } from './property.service';
 import { LeaksService } from './leaks.service';
+import { AI_PAGES, AiPage, PageAiService } from './page-ai.service';
+import { ShopsService } from './shops.service';
 
 type Req_ = { user: RequestUser; headers: Record<string, unknown> };
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
@@ -29,7 +31,36 @@ export class InsightsController {
     private readonly audit: AuditService,
     private readonly properties: PropertyService,
     private readonly leaks: LeaksService,
+    private readonly pageAi: PageAiService,
+    private readonly shops: ShopsService,
   ) {}
+
+  /** AI read for one dashboard page (Leads, Reviews, Feedback, Staff, Accounts), cached per period. */
+  @Get('page-ai')
+  @Perm('crm', 'reviews', 'feedback.view', 'feedback.upload', 'hr', 'tally.view')
+  pageRead(@Query('page') page: string, @Query('from') from: string, @Query('to') to: string, @Req() req: Req_) {
+    if (!(page in AI_PAGES)) throw new BadRequestException('Unknown page');
+    const p = page as AiPage;
+    if (!can(req.user, AI_PAGES[p]) && !(p === 'feedback' && can(req.user, 'feedback.upload'))) throw new ForbiddenException();
+    if (p !== 'feedback' && (!isIsoDate(from) || !isIsoDate(to) || from > to)) throw new BadRequestException('from/to must be YYYY-MM-DD');
+    return this.pageAi.get(p, from, to);
+  }
+
+  /** Profit by F&B outlet and retail shop. */
+  @Get('shops')
+  @Perm('tally.view', 'fnb', 'retail')
+  shopProfit(@Query('from') from: string, @Query('to') to: string) {
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to) throw new BadRequestException('from/to must be YYYY-MM-DD');
+    return this.shops.list(from, to);
+  }
+
+  @Put('shops/costs')
+  @Perm('notify', 'settings')
+  async shopCosts(@Body() b: Record<string, unknown>, @Req() req: Req_) {
+    const r = await this.shops.saveCosts(b);
+    await this.audit.log(req.user, 'Changed shop costs', undefined, clientIp(req));
+    return r;
+  }
 
   /** Insights: where sales were lost or could be gained in a period, with causes and fixes. */
   @Get('leaks')

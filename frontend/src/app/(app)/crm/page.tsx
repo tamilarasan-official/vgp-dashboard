@@ -1,4 +1,5 @@
 import { requirePerm } from '@/lib/guard';
+import { PageAi } from '@/components/page-ai';
 import Link from 'next/link';
 import { apiGet, fmtDateTime, fmtInt } from '@/lib/api';
 
@@ -135,6 +136,9 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
 
   return (
     <main className="p-4 lg:p-0">
+      <div className="mb-4">
+        <PageAi page="crm" from={from} to={to} />
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="sr-only">Leads &amp; Calls</h1>

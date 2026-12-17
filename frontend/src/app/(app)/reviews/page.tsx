@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageAi } from '@/components/page-ai';
 import { apiGet, can, fmtDateTime, fmtInt, pctChange } from '@/lib/api';
 import { requirePerm } from '@/lib/guard';
 import { fmtDay, RANGES, resolveRange } from '@/lib/dates';
@@ -72,6 +73,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="space-y-4 p-4 lg:p-0">
+      {d.connected && <PageAi page="reviews" from={r.from} to={r.to} />}
       <h1 className="sr-only">Google Reviews</h1>
       {banner}
       <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -1,4 +1,5 @@
 import { FeedbackByProperty } from './by-property';
+import { PageAi } from '@/components/page-ai';
 import { UploadSection } from '../_uploads/upload-section';
 
 const HINT = 'Thought Metrics export (Excel or CSV preferred, PDF accepted) and the period it covers.';
@@ -24,7 +25,12 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
         { company: 'Ice Rink', title: 'Ice Rink report', hint: `Upload the Ice Rink ${HINT}` },
         { company: 'Velocity', title: 'Velocity report', hint: `Upload the Velocity ${HINT}` },
       ]}
-      top={<FeedbackByProperty selected={p} />}
+      top={
+        <>
+          <PageAi page="feedback" title="AI analysis of visitor feedback" />
+          <FeedbackByProperty selected={p} />
+        </>
+      }
       hint={HINT}
       emptyText="No feedback reports uploaded yet. Upload one report each for Wonder World, Ice Rink and Velocity above."
     />
